@@ -23,6 +23,7 @@ import { DEFAULT_BUDGET_CHARS, retrieve } from "./retrieve.ts";
 import { bktUpdate, BKT_DEFAULTS, guessFor } from "./learner/bkt.ts";
 import { newCardState } from "./learner/srs.ts";
 import { examBlueprint } from "./learner/exams.ts";
+import { studyState } from "./learner/study.ts";
 
 export interface RunDeps {
   store: Store;
@@ -86,12 +87,13 @@ export function buildContext(tool: LoadedTool, deps: RunDeps, seen: Set<string>)
   if (!course) throw new Error("course not found");
   const params = withDefaults(tool, deps.params ?? {});
   const llm = deps.onOutput ? trackOutput(deps.llm, deps.onOutput) : deps.llm;
+  const today = deps.today ?? new Date().toISOString().slice(0, 10);
   return {
     course: { id: course.id, name: course.name, examDate: course.exam_date, language: getLanguage() },
     params,
     llm,
     baseSystemPrompt: baseSystemPrompt(getLanguage()),
-    today: deps.today ?? new Date().toISOString().slice(0, 10),
+    today,
     signal: deps.signal,
     chat: deps.chat,
     math: deps.math,
@@ -103,6 +105,7 @@ export function buildContext(tool: LoadedTool, deps: RunDeps, seen: Set<string>)
       blueprint?.questions.forEach((q) => q.citations.forEach((id) => seen.add(id)));
       return blueprint;
     },
+    study: async () => studyState(deps.store, deps.courseId, today),
     retrieve: async (opts = {}) => {
       const sourceIds = opts.sourceIds ?? sourceParam(params);
       // Reserved params from the lecture assistant (docs/rfc-lecture-assistant.md §5.4): the marked

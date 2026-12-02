@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ARTIFACT_TYPES, type ArtifactPayload, type ArtifactType, type ExamQuestionType, type ExamSkill } from "./artifacts.ts";
+import { ARTIFACT_TYPES, type ArtifactPayload, type ArtifactType, type ExamQuestionType, type ExamSkill, type StudyPlan } from "./artifacts.ts";
 
 /* ------------------------------------------------------------------ */
 /* Manifest (plugin.yaml)                                              */
@@ -253,6 +253,34 @@ export interface ExamBlueprint {
 export interface ExamsOptions {
   /** Called before each exam file that still has to be analyzed. */
   onExam?: (done: number, total: number, name: string) => void;
+  /** Use only the analyses that are already saved: no model call, and exams not read yet are left out. */
+  savedOnly?: boolean;
+}
+
+/** One lecture of the course, in course order. */
+export interface StudyLecture {
+  n: number;
+  title: string;
+  /** Concepts first taught in this lecture (exact names). */
+  concepts: string[];
+  /** Earlier lectures it rests on. */
+  buildsOn: number[];
+  /** What the lecturer stressed in class, when the lecture's page was written from a recording. */
+  emphasized: string[];
+}
+
+/** What a planner needs to know about the student and the course, beyond concepts and exams. */
+export interface StudyState {
+  lectures: StudyLecture[];
+  /** Minutes on each weekday, Sunday first (0 = a day off). Null when the student did not set them. */
+  weekMinutes: number[] | null;
+  /** Days with a deadline the student still has to meet (local dates), soonest first. */
+  busyDays: { date: string; label: string }[];
+  /** Open entries in the mistakes notebook, per concept. */
+  mistakes: { concept: string; open: number }[];
+  cardsDue: number;
+  /** The course's current plan and the ids of the tasks the student finished. */
+  plan: { data: StudyPlan; done: string[]; createdAt: string } | null;
 }
 
 export interface CourseInfo {
@@ -274,6 +302,8 @@ export interface ToolContext {
    * now (one model call each, saved for next time).
    */
   exams(opts?: ExamsOptions): Promise<ExamBlueprint | null>;
+  /** Lectures, the student's free time and deadlines, open mistakes, and the current study plan. */
+  study(): Promise<StudyState>;
   progress(pct: number, message: string): void;
   /** Shared pedagogy + citation rules, prepend to your own system prompt. */
   baseSystemPrompt: string;

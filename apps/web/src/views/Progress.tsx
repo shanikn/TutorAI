@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarDays, ChartLine } from "lucide-react";
-import { conceptInfos, masteryLevel } from "@tutorai/core";
-import type { StudyPlan } from "@tutorai/sdk";
+import { conceptInfos, localDay, masteryLevel } from "@tutorai/core";
+import { currentPlan, planDay, planItemTarget } from "../platform/plan.ts";
 import { useEngine } from "../engine.ts";
 import { go, href } from "../router.ts";
 import { Alert, Button, Card, Empty, Panel, ProgressBar, Spinner, errorMessage } from "../ui/components.tsx";
@@ -14,11 +14,10 @@ export function ProgressView({ courseId }: { courseId: number }) {
   const course = engine.store.course(courseId)!;
   const concepts = conceptInfos(engine.store, courseId).sort((a, b) => a.mastery - b.mastery);
   const attempts = engine.store.attempts(courseId);
-  const plan = engine.store.artifacts(courseId).find((a) => a.type === "study_plan");
+  const plan = currentPlan(engine.store.artifacts(courseId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
-  const todayPlan = plan ? (plan.data as StudyPlan).days.find((d) => d.date === today) : undefined;
+  const todayPlan = plan ? planDay(plan.data, localDay()) : undefined;
   const d = daysUntil(course.exam_date);
 
   if (concepts.length === 0) return <Empty icon={<ChartLine size={26} strokeWidth={1.6} />} title={t("עוד אין נתונים", "No data yet")}>{t("העלו חומר ותרגלו כדי לראות התקדמות.", "Upload material and practice to see your progress.")}</Empty>;
@@ -63,17 +62,20 @@ export function ProgressView({ courseId }: { courseId: number }) {
         </div>
         {!course.exam_date && <Alert kind="info">{t('הגדירו תאריך מבחן (כפתור "עריכה" למעלה) כדי לבנות תוכנית.', 'Set an exam date ("Edit" button above) to build a plan.')}</Alert>}
         {error && <Alert kind="error">{error}</Alert>}
-        {todayPlan ? (
+        {todayPlan && todayPlan.items.length > 0 ? (
           <ul className="space-y-1 text-sm">
-            {todayPlan.items.map((it, i) => (
-              <li key={i}>
-                • {it.activity === "learn" ? t("ללמוד", "Learn") : it.activity === "practice" ? t("לתרגל", "Practice") : t("לחזור על", "Review")}{" "}
-                <a className="font-medium text-brand-700 hover:underline" href={href.course(courseId, "studio", `${it.activity === "learn" ? "explainer" : "quiz"}?concept=${encodeURIComponent(it.concept)}`)}>
-                  {it.concept}
-                </a>{" "}
-                <span className="text-slate-400">{t(`(${it.minutes} דק')`, `(${it.minutes} min)`)}</span>
-              </li>
-            ))}
+            {todayPlan.items.map((it) => {
+              const target = planItemTarget(it);
+              return (
+                <li key={it.id}>
+                  •{" "}
+                  <a className="font-medium text-brand-700 hover:underline" dir="auto" href={href.course(courseId, target.tab, target.sub)}>
+                    {it.title}
+                  </a>{" "}
+                  <span className="text-slate-400">{t(`(${it.minutes} דק')`, `(${it.minutes} min)`)}</span>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           plan && (

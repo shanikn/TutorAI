@@ -415,7 +415,8 @@ export class Engine {
     onProgress?: (pct: number, msg: string) => void,
     onOutput?: (chars: number) => void,
   ): Promise<RunResult> {
-    const res = await runTool(getTool(toolId), { store: this.store, llm: this.llm, courseId, params, onProgress, onOutput, math: sympyVerifier });
+    // The student's own calendar day, not UTC: a plan built after midnight starts today.
+    const res = await runTool(getTool(toolId), { store: this.store, llm: this.llm, courseId, params, today: localDay(), onProgress, onOutput, math: sympyVerifier });
     // A checked solution with a mistake goes to the notebook, so it comes back in the daily session.
     if (res.kind === "artifact" && res.payload.type === "solution_check") {
       const d = res.payload.data as SolutionCheck;

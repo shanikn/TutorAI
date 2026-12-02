@@ -1,6 +1,6 @@
 # RFC: A study plan built from the past exams
 
-Status: **accepted; phase 1 implemented** · Owner: core maintainers · Scope: `packages/sdk` (two additions to `ToolContext`, one schema), `packages/core/src/learner/exams.ts`, new tables in `packages/core/src/db/schema.ts`, `plugins/core/study-plan`, a new course tab in `apps/web`
+Status: **accepted; phases 1 and 2 implemented** · Owner: core maintainers · Scope: `packages/sdk` (two additions to `ToolContext`, one schema), `packages/core/src/learner/exams.ts`, new tables in `packages/core/src/db/schema.ts`, `plugins/core/study-plan`, a new course tab in `apps/web`
 
 ## 1. Summary
 
@@ -31,7 +31,7 @@ Missing: a saved analysis of the exams, a mapping from exam questions to concept
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **The model decides, code schedules.** The model returns a strategy: weeks with a theme and a goal, units of concepts with minutes, a must / should / if-time label, and the past-exam questions to practise. Code places the units on dates and enforces the daily budget, rest days and spaced reviews. | Models miscount dates and minutes over a 60-day calendar, small local models most of all. Scheduling in code can be unit-tested, and moving a late plan forward needs no model call. |
+| D1 | **The model decides, code schedules.** The model returns a strategy: weeks with a theme and a goal, units of concepts with minutes, a must / should / if-time label, the past-exam questions to practise, and mixed practice rounds for the time that is left over. Code places them on dates and enforces the daily budget, rest days and spaced reviews. The final phase (the last fifth of the minutes: timed mocks, review, a light last day) is planned by code, so the model is told which weeks are its to fill. | Models miscount dates and minutes over a 60-day calendar, small local models most of all. Scheduling in code can be unit-tested, and moving a late plan forward needs no model call. |
 | D2 | **Each exam file is analyzed once** (smart tier, tag `exam-analyze`) and saved in `exam_analyses`. It is analyzed again only when the file, its sections or the course's concept list change. | Mapping questions to concepts needs the better model, and a plan is rebuilt often. |
 | D3 | **The exam's weights are computed in code** from the saved analyses (`buildExamBlueprint`): counts and shares of points, no model call. | Arithmetic the model would get wrong, and the result is the same on every run. |
 | D4 | `ToolContext` gets two **additive** members: `exams()` (phase 1) and `study()` (phase 2). The planner stays a plugin. | Tools import only from `@tutorai/sdk` and cannot read the store. Other tools can use the exam bank too (`exam-from-samples` is the first candidate). |
@@ -62,20 +62,34 @@ An exam longer than one request is analyzed in batches, as ingestion does. The s
 
 ## 5. The planner (phase 2)
 
-`ctx.study()` returns the lectures (`planLectures`), the weekly availability and busy days, open mistakes and due cards, and the current plan with what was done.
+`ctx.study()` returns the lectures (`planLectures`), the minutes per weekday and the days with an open deadline, open mistakes and due cards, and the current plan with the ids of its finished tasks.
 
-The tool then: reads the exams, builds the digest, makes one smart-tier call (tag `study-plan`), repairs the answer (unknown concept names, forgotten concepts, unknown question keys), schedules it and returns `StudyPlan` version 2.
+The tool (`plugins/core/study-plan`) then:
 
-The role prompt is appended to `ctx.baseSystemPrompt`. It holds no dates or ids, so it stays in the prompt cache. Its rules, in short:
+1. builds the calendar (`calendar.ts`): every date to the day before the exam, its minutes, the daily warm-up, and the final phase;
+2. reads the exams and writes the digest (`digest.ts`);
+3. makes one smart-tier call (tags `study-plan:exams` / `study-plan:no-exams`) that returns a `PlanStrategy` (`strategy.ts`);
+4. repairs the answer (`repairStrategy`): only real concepts and question keys, every concept in exactly one unit, prerequisites first, weeks that exist, a kept exam only when a mock is planned;
+5. schedules it (`schedule.ts`) and returns `StudyPlan` version 2.
+
+**Scheduling.** The must units go first and claim their days in study order. Practice rounds, should units and if-time units follow, each into the room that is left; one that does not fit is left out on its own and listed in `cut` with the reason. A unit is learned, practised from the next day (long practice in several sittings on different days) and then meets its past-exam questions; short reviews come 3 and 7 days later, and each week ends with a checkpoint. The order of days is a wish and the minutes of a day are not: no day goes over its minutes. When even the must units do not fit, they share the minutes there are, and then the last ones are cut.
+
+**Moving forward.** With `mode: "shift"` the tool makes no model call: finished tasks stay where they were, and what is left is laid out again from today under the same task ids, least important first out.
+
+**The prompt.** The role (`prompt.ts`) is appended to `ctx.baseSystemPrompt`. It holds no dates or ids, so it stays in the prompt cache. Its rules, in short:
 
 1. Read the exam first; the plan rehearses the real exam's format.
 2. Score each concept by its share of the points, how often it appears and the student's gap; a prerequisite inherits the score of what depends on it.
-3. Triage against the budget and say what is cut. Mastering the part that carries the points beats skimming everything.
-4. Units of one sitting, in lecture order unless the exam says otherwise, prerequisites first.
-5. At least half of the minutes are practice and past-exam questions.
-6. Attach real past questions to units; with two or more exams, keep the newest for a timed mock.
-7. Each week has a theme, a goal the student can check and a checkpoint. The last 15–25% of the time has no new material.
-8. Every reason names its evidence ("in 4 of 5 exams, about 20 points"). No invented facts; with one exam or none, say the evidence is thin.
+3. Triage by the evidence there is: with two exams or more, what recurs is must and what was never asked is if-time; with one exam, what it skipped is still should; with none, what the course depends on is must.
+4. Units of one sitting, in lecture order unless the exam says otherwise, prerequisites first, every concept in exactly one unit.
+5. More practice and past-exam minutes than learn minutes. Units keep the minutes they really need; they are never shrunk to a few minutes each so that everything fits.
+6. A past question goes to the last unit that holds its concepts. With a mock planned and two exams or more, the newest exam is kept for it.
+7. Each week has a theme, a goal the student can check and what in the exam it prepares for.
+8. Enough time: plan about 85% of every week, and spend what teaching does not need on practice rounds on the highest-scoring concepts. Not enough time: must units first; the rest keep their real minutes and are cut by the scheduler in the open.
+
+Every reason names its evidence ("in 4 of 5 exams, about 20% of the points"). No invented facts; with one exam or none, the plan says the evidence is thin.
+
+**Trying the prompt.** `scripts/agent/plan-stub.ts` prints the exact prompt for a made-up course (`plugins/core/study-plan/evals/stub-course.ts`) in four situations (six weeks, three days, no exams, one exam) and checks an answer against the course. The rules above were shaped by running it on stand-in models of two sizes: the first answers used about half of the student's time, shrank units to a few minutes under time pressure, and marked main topics if-time because a single exam skipped them.
 
 ## 6. The path (phase 3)
 
@@ -87,7 +101,9 @@ A `plan` tab on the course page: setup (exam date, minutes, weekdays, how many p
 |---|---|
 | `exam_analyses` (phase 1) | `source_id` (key), `course_id`, `inputs_hash`, `data` (JSON `ExamAnalysis`), `created_at` |
 | `courses.week_minutes` (phase 2, schema v8) | JSON of 7 numbers, Sunday first; NULL = `minutes_per_day` every day |
-| `plan_done` (phase 3) | `course_id`, `item_id`, `done_at` |
+| `plan_done` (phase 2; the ticks are set from the screen of phase 3) | `course_id`, `item_id`, `done_at` |
+
+Task ids start with a stamp that differs for every plan of a course (`p270101`, then `p270101b`), so a tick of an old plan never marks a task of a new one. Moving a plan forward keeps the ids.
 
 ## 8. Privacy and cost
 
@@ -102,7 +118,7 @@ No new network calls and no new service: the same model the student connected re
 ## 10. Phases
 
 1. This RFC, the exam bank, `ctx.exams()`.
-2. `ctx.study()`, `StudyPlan` version 2, the prompt, the scheduler, evals.
+2. `ctx.study()`, `StudyPlan` version 2, the prompt, the scheduler, evals. The plan is shown as a list of days (the old plan view, rewritten); the weekdays are not editable yet.
 3. The path screen, ticks, streak, the "today" cards, the falling-behind banner.
 
 ## 11. Later

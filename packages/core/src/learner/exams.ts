@@ -114,11 +114,16 @@ function mergeParts(parts: ExamAnalysis[]): ExamAnalysis {
   };
 }
 
-function savedAnalysis(store: Store, source: Source, conceptNames: string[]): ExamAnalysis | null {
+/** The saved analysis of an exam. An outdated one (the concept list changed since) counts only with `evenIfOld`. */
+function savedAnalysis(store: Store, source: Source, conceptNames: string[], evenIfOld = false): ExamAnalysis | null {
   const row = store.examAnalysis(source.id);
-  if (!row || row.inputs_hash !== examInputsHash(source, store.sectionsOfSource(source.id), conceptNames)) return null;
+  const sections = store.sectionsOfSource(source.id);
+  if (!row || (!evenIfOld && row.inputs_hash !== examInputsHash(source, sections, conceptNames))) return null;
   const parsed = ExamAnalysis.safeParse(JSON.parse(row.data));
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  // The file may have been parsed again since: keep only citations of sections that still exist.
+  const valid = new Set(sections.map((s) => sectionKey(s.id)));
+  return { ...parsed.data, questions: parsed.data.questions.map((q) => ({ ...q, citations: q.citations.filter((c) => valid.has(c)) })) };
 }
 
 /** Every sample exam of the course with its analysis, reading the ones that are new or changed. */
@@ -130,12 +135,13 @@ export async function ensureExamAnalyses(
   const { store } = deps;
   const conceptNames = store.concepts(courseId).map((c) => c.name);
   const sources = examSources(store, courseId).filter((s) => store.sectionsOfSource(s.id).length > 0);
-  const saved = new Map(sources.map((s) => [s.id, savedAnalysis(store, s, conceptNames)]));
+  const saved = new Map(sources.map((s) => [s.id, savedAnalysis(store, s, conceptNames, opts.savedOnly)]));
   const todo = sources.filter((s) => !saved.get(s.id));
   const out: AnalyzedExam[] = [];
   for (const source of sources) {
     let analysis = saved.get(source.id) ?? null;
     if (!analysis) {
+      if (opts.savedOnly) continue;
       opts.onExam?.(todo.indexOf(source), todo.length, source.name);
       analysis = await analyzeExam(deps, source, opts.onOutput);
     }

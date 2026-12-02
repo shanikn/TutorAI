@@ -16,6 +16,7 @@ export * from "./learner/session.ts";
 export * from "./learner/graph.ts";
 export * from "./learner/weeks.ts";
 export * from "./learner/exams.ts";
+export * from "./learner/study.ts";
 export * from "./runtime.ts";
 export * from "./plugin-loader.ts";
 export * from "./seed.ts";

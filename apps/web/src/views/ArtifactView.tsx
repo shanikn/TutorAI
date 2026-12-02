@@ -2,7 +2,9 @@ import { useState } from "react";
 import { LongTask } from "../ui/LongTask.tsx";
 import { expectedChars, expectedSeconds, recordRun } from "../platform/timing.ts";
 import { FolderOpen, Printer, Trash2 } from "lucide-react";
-import type { Diagram, ExamSimulation, Flashcards, InteractiveWidget, MarkdownDoc, Quiz, SolutionCheck, StudyPlan } from "@tutorai/sdk";
+import { isStudyPlan, type Diagram, type ExamSimulation, type Flashcards, type InteractiveWidget, type LegacyStudyPlan, type MarkdownDoc, type Quiz, type SolutionCheck, type StudyPlan } from "@tutorai/sdk";
+import { localDay } from "@tutorai/core";
+import { planItemTarget } from "../platform/plan.ts";
 import { SolutionCheckView } from "./SolutionCheckView.tsx";
 import type { Artifact } from "@tutorai/core";
 import { useEngine } from "../engine.ts";
@@ -102,7 +104,7 @@ function Body({ a, courseId }: { a: Artifact; courseId: number }) {
     case "exam_simulation":
       return <ExamPlayer exam={a.data as ExamSimulation} courseId={courseId} artifactId={a.id} />;
     case "study_plan":
-      return <PlanView plan={a.data as StudyPlan} courseId={courseId} />;
+      return isStudyPlan(a.data) ? <PlanView plan={a.data} courseId={courseId} /> : <LegacyPlanView plan={a.data as LegacyStudyPlan} courseId={courseId} />;
     case "interactive_widget":
       return <WidgetView w={a.data as InteractiveWidget} artifactId={a.id} />;
     case "solution_check":
@@ -224,29 +226,35 @@ function WidgetView({ w, artifactId }: { w: InteractiveWidget; artifactId: numbe
   );
 }
 
-const activityLabel = (a: "learn" | "practice" | "review") =>
+const legacyActivityLabel = (a: "learn" | "practice" | "review") =>
   ({ learn: t("ללמוד", "Learn"), practice: t("לתרגל", "Practice"), review: t("לחזור", "Review") })[a];
 
-function PlanView({ plan, courseId }: { plan: StudyPlan; courseId: number }) {
-  const today = new Date().toISOString().slice(0, 10);
+const dayLabel = (date: string) => new Date(date + "T12:00:00").toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "numeric" });
+
+/** A plan saved before the plans were built from the past exams: shown as it was, with a way to rebuild it. */
+function LegacyPlanView({ plan, courseId }: { plan: LegacyStudyPlan; courseId: number }) {
+  const today = localDay();
   return (
     <div className="space-y-3">
       <p className="text-slate-600">
         {t("מבחן ב-", "Exam on ")}
         {fmtDate(plan.exam_date)}.{" "}
-        {t("כדי שהתוכנית תתאים להתקדמות שלכם, צרו אותה מחדש כל כמה ימים.", "The plan adapts to your practice: regenerate it every few days.")}
+        {t("זו תוכנית בפורמט הישן. בנו תוכנית חדשה כדי שהיא תתבסס על מבחני העבר.", "This plan is in the old format. Build a new one and it will rest on the past exams.")}{" "}
+        <a className="font-medium text-brand-700 hover:underline" href={href.course(courseId, "studio", "study-plan")}>
+          {t("לבניית תוכנית חדשה", "Build a new plan")}
+        </a>
       </p>
       {plan.days.map((d) => (
         <Card key={d.date} className={`p-4 ${d.date === today ? "border-brand-500 ring-2 ring-brand-100" : ""}`}>
           <div className="mb-2 flex items-center gap-2 font-semibold">
-            {new Date(d.date).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "numeric" })}
+            {dayLabel(d.date)}
             {d.date === today && <Badge color="blue">{t("היום", "Today")}</Badge>}
             <span className="ms-auto text-xs font-normal text-slate-500">{d.items.reduce((n, i) => n + i.minutes, 0)} {t("דק'", "min")}</span>
           </div>
           <ul className="space-y-1 text-sm">
             {d.items.map((it, i) => (
               <li key={i} className="flex flex-wrap items-center gap-2">
-                <span className="w-20 shrink-0">{activityLabel(it.activity)}</span>
+                <span className="w-20 shrink-0">{legacyActivityLabel(it.activity)}</span>
                 <a className="font-medium text-brand-700 hover:underline" href={href.course(courseId, "studio", `${it.activity === "learn" ? "explainer" : "quiz"}?concept=${encodeURIComponent(it.concept)}`)}>
                   {it.concept}
                 </a>
@@ -256,6 +264,98 @@ function PlanView({ plan, courseId }: { plan: StudyPlan; courseId: number }) {
           </ul>
         </Card>
       ))}
+    </div>
+  );
+}
+
+function PlanView({ plan, courseId }: { plan: StudyPlan; courseId: number }) {
+  const today = localDay();
+  const weekOf = new Map(plan.weeks.map((w) => [w.n, w]));
+  const confidence = { high: t("ראיות חזקות", "Strong evidence"), medium: t("ראיות בינוניות", "Some evidence"), low: t("ראיות מעטות", "Thin evidence") }[plan.confidence];
+  let shownWeek = -1;
+  return (
+    <div className="space-y-3">
+      <Card className="space-y-2 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-semibold">{t("איך המבחן בנוי", "How the exam is built")}</h2>
+          <Badge color={plan.confidence === "high" ? "green" : plan.confidence === "medium" ? "blue" : "amber"}>{confidence}</Badge>
+          <span className="ms-auto text-sm text-slate-500">
+            {t("מבחן ב-", "Exam on ")}
+            {fmtDate(plan.exam_date)}
+          </span>
+        </div>
+        <p className="text-slate-700" dir="auto">{plan.exam_read}</p>
+        {plan.source === "rules" && (
+          <p className="text-sm text-slate-500">{t("המודל לא היה זמין, ולכן התוכנית נבנתה ממשקלי המבחן בלבד. אפשר לבנות אותה שוב מאוחר יותר.", "The model was unavailable, so this plan was built from the exam weights alone. You can build it again later.")}</p>
+        )}
+        {plan.tips.length > 0 && (
+          <ul className="list-disc space-y-1 ps-5 text-sm text-slate-600">
+            {plan.tips.map((tip, i) => (
+              <li key={i} dir="auto">{tip}</li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {plan.cut.length > 0 && (
+        <Card className="space-y-1 p-4">
+          <h2 className="font-semibold">{t("מה נשאר בחוץ", "What was left out")}</h2>
+          <ul className="space-y-0.5 text-sm text-slate-600">
+            {plan.cut.map((c) => (
+              <li key={c.concept} dir="auto">
+                <span className="font-medium text-ink-2">{c.concept}</span> · {c.reason}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {plan.days.map((d) => {
+        const week = d.week !== shownWeek ? weekOf.get(d.week) : undefined;
+        shownWeek = d.week;
+        return (
+          <div key={d.date} className="space-y-3">
+            {week && (
+              <div className="pt-2">
+                <div className="font-semibold text-ink">
+                  {t(`שבוע ${week.n}`, `Week ${week.n}`)} · <span dir="auto">{week.title}</span>
+                </div>
+                {week.goal && <div className="text-sm text-slate-600" dir="auto">{t("יעד: ", "Goal: ")}{week.goal}</div>}
+                {week.exam_focus && <div className="text-sm text-slate-500" dir="auto">{week.exam_focus}</div>}
+              </div>
+            )}
+            {d.kind === "rest" ? (
+              <div className="px-1 text-sm text-slate-400">
+                {dayLabel(d.date)} · {d.title}
+              </div>
+            ) : (
+              <Card className={`p-4 ${d.date === today ? "border-brand-500 ring-2 ring-brand-100" : ""}`}>
+                <div className="mb-2 flex flex-wrap items-center gap-2 font-semibold">
+                  {dayLabel(d.date)}
+                  {d.date === today && <Badge color="blue">{t("היום", "Today")}</Badge>}
+                  <span className="font-normal text-slate-600" dir="auto">· {d.title}</span>
+                  <span className="ms-auto text-xs font-normal text-slate-500">{d.minutes} {t("דק'", "min")}</span>
+                </div>
+                <ul className="space-y-2 text-sm">
+                  {d.items.map((it) => {
+                    const target = planItemTarget(it);
+                    return (
+                      <li key={it.id}>
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <a className="font-medium text-brand-700 hover:underline" dir="auto" href={href.course(courseId, target.tab, target.sub)}>
+                            {it.title}
+                          </a>
+                          <span className="text-slate-400">{it.minutes} {t("דק'", "min")}</span>
+                        </div>
+                        {it.why && <div className="text-slate-500" dir="auto">{it.why}</div>}
+                        <CitationChips ids={it.citations} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

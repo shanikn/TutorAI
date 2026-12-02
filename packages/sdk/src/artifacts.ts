@@ -89,7 +89,8 @@ export const ExamSimulation = z.object({
 });
 export type ExamSimulation = z.infer<typeof ExamSimulation>;
 
-export const StudyPlan = z.object({
+/** The first plan format (before docs/rfc-study-plan.md). Plans saved in it are still shown, never written. */
+export const LegacyStudyPlan = z.object({
   title: z.string(),
   exam_date: z.string(),
   days: z.array(
@@ -106,7 +107,56 @@ export const StudyPlan = z.object({
     }),
   ),
 });
+export type LegacyStudyPlan = z.infer<typeof LegacyStudyPlan>;
+
+export const PLAN_ACTIVITIES = ["warmup", "learn", "practice", "exam_questions", "review", "checkpoint", "mock_exam"] as const;
+export type PlanActivity = (typeof PLAN_ACTIVITIES)[number];
+export const PLAN_TRIAGE = ["must", "should", "if_time"] as const;
+export type PlanTriage = (typeof PLAN_TRIAGE)[number];
+
+/**
+ * A study plan to the exam (docs/rfc-study-plan.md): what the past exams ask, the weeks with their
+ * goals, and every day until the exam with its tasks. Days with nothing planned have kind "rest".
+ */
+export const StudyPlan = z.object({
+  version: z.literal(2),
+  title: z.string(),
+  exam_date: z.string(),
+  exam_read: z.string().describe("Two or three sentences: how the exam is built and what that means for studying"),
+  confidence: z.enum(["high", "medium", "low"]).describe("How much past-exam evidence the plan rests on"),
+  source: z.enum(["model", "rules"]).describe("rules: the model was unavailable and the plan was built from the exam weights alone"),
+  tips: z.array(z.string()),
+  cut: z.array(z.object({ concept: z.string(), reason: z.string() })).describe("Concepts left out because the time is short"),
+  weeks: z.array(z.object({ n: z.number().int(), title: z.string(), goal: z.string(), exam_focus: z.string() })),
+  days: z.array(
+    z.object({
+      date: z.string(),
+      week: z.number().int(),
+      title: z.string(),
+      kind: z.enum(["study", "mock", "review", "rest"]),
+      minutes: z.number(),
+      items: z.array(
+        z.object({
+          id: z.string().describe("Stable within the course's plans; survives moving the plan forward"),
+          unit: z.string(),
+          title: z.string(),
+          concepts: z.array(z.string()),
+          activity: z.enum(PLAN_ACTIVITIES),
+          minutes: z.number(),
+          why: z.string(),
+          triage: z.enum(PLAN_TRIAGE),
+          citations: Citations,
+        }),
+      ),
+    }),
+  ),
+});
 export type StudyPlan = z.infer<typeof StudyPlan>;
+export type PlanDay = StudyPlan["days"][number];
+export type PlanItem = PlanDay["items"][number];
+
+/** True for a plan in the current format (a plan saved by an older version is a LegacyStudyPlan). */
+export const isStudyPlan = (data: unknown): data is StudyPlan => !!data && typeof data === "object" && (data as { version?: unknown }).version === 2;
 
 export const InteractiveWidget = z.object({
   title: z.string(),

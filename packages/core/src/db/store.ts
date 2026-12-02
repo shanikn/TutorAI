@@ -9,8 +9,6 @@ export interface Course {
   name: string;
   exam_date: string | null;
   minutes_per_day: number;
-  /** JSON of 7 numbers, Sunday first: minutes on each weekday. Null = minutes_per_day every day. */
-  week_minutes: string | null;
   created_at: string;
 }
 export interface Source {
@@ -227,11 +225,6 @@ export class Store {
       const cols = this.all<{ name: string }>("PRAGMA table_info(chats)").map((c) => c.name);
       for (const c of ["scope", "anchor", "answer_key"]) if (!cols.includes(c)) this.db.run(`ALTER TABLE chats ADD COLUMN ${c} TEXT`);
     }
-    if (from < 8) {
-      // v8: study plan (courses.week_minutes). The exam_analyses and plan_done tables come from SCHEMA_SQL.
-      const cols = this.all<{ name: string }>("PRAGMA table_info(courses)").map((c) => c.name);
-      if (!cols.includes("week_minutes")) this.db.run("ALTER TABLE courses ADD COLUMN week_minutes TEXT");
-    }
     this.db.run("CREATE INDEX IF NOT EXISTS chats_scope ON chats(course_id, scope)");
     this.db.run("INSERT INTO meta(key,value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [String(SCHEMA_VERSION)]);
   }
@@ -297,14 +290,13 @@ export class Store {
   createCourse(name: string, examDate: string | null = null): number {
     return this.run("INSERT INTO courses(name, exam_date) VALUES(?,?)", [name, examDate]);
   }
-  updateCourse(id: number, patch: Partial<Pick<Course, "name" | "exam_date" | "minutes_per_day" | "week_minutes">>) {
+  updateCourse(id: number, patch: Partial<Pick<Course, "name" | "exam_date" | "minutes_per_day">>) {
     const c = this.course(id);
     if (!c) throw new Error("course not found");
-    this.run("UPDATE courses SET name=?, exam_date=?, minutes_per_day=?, week_minutes=? WHERE id=?", [
+    this.run("UPDATE courses SET name=?, exam_date=?, minutes_per_day=? WHERE id=?", [
       patch.name ?? c.name,
       patch.exam_date === undefined ? c.exam_date : patch.exam_date,
       patch.minutes_per_day ?? c.minutes_per_day,
-      patch.week_minutes === undefined ? c.week_minutes : patch.week_minutes,
       id,
     ]);
   }
@@ -365,27 +357,6 @@ export class Store {
       "INSERT INTO weeks(course_id,n,overview,inputs_hash) VALUES(?,?,?,?) ON CONFLICT(course_id,n) DO UPDATE SET overview=excluded.overview, inputs_hash=excluded.inputs_hash, created_at=datetime('now')",
       [courseId, n, JSON.stringify(overview), inputsHash],
     );
-  }
-
-  /* -------- past exams (docs/rfc-study-plan.md) -------- */
-  examAnalysis(sourceId: number): { data: string; inputs_hash: string } | undefined {
-    return this.get("SELECT data, inputs_hash FROM exam_analyses WHERE source_id=?", [sourceId]);
-  }
-  saveExamAnalysis(courseId: number, sourceId: number, data: unknown, inputsHash: string) {
-    this.run(
-      "INSERT INTO exam_analyses(source_id,course_id,inputs_hash,data) VALUES(?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET inputs_hash=excluded.inputs_hash, data=excluded.data, created_at=datetime('now')",
-      [sourceId, courseId, inputsHash, JSON.stringify(data)],
-    );
-  }
-
-  /* -------- study plan ticks -------- */
-  /** Ids of the plan tasks the student finished, with the day each was finished. */
-  planDone(courseId: number): { item_id: string; done_at: string }[] {
-    return this.all("SELECT item_id, done_at FROM plan_done WHERE course_id=? ORDER BY done_at, item_id", [courseId]);
-  }
-  setPlanDone(courseId: number, itemId: string, day: string | null) {
-    if (day === null) this.run("DELETE FROM plan_done WHERE course_id=? AND item_id=?", [courseId, itemId]);
-    else this.run("INSERT INTO plan_done(course_id,item_id,done_at) VALUES(?,?,?) ON CONFLICT(course_id,item_id) DO NOTHING", [courseId, itemId, day]);
   }
 
   /* -------- Moodle links (no secrets: the token stays with TutorAI Local) -------- */

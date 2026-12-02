@@ -1,20 +1,20 @@
 id: study-plan
 name: Study plan to the exam
-description: A day-by-day plan to your exam, built from what the past exams ask, the lecture order and what you already know.
+description: A daily schedule up to your exam date, based on your mastery of each concept and its prerequisites.
 icon: "📅"
 pack: core
 kind: code
 output: study_plan
-tier: smart
+tier: fast
 inputs:
   - { name: exam_date, label: "Exam date", type: text, default: "", help: "YYYY-MM-DD. Empty = the course's exam date" }
-  - { name: minutes_per_day, label: "Minutes per day", type: number, default: 90, help: "Used when you did not set your free time per weekday" }
+  - { name: minutes_per_day, label: "Minutes per day", type: number, default: 90 }
 retrieval: { mode: none }
 authors: [TutorAI core team]
 i18n:
   he:
     name: תוכנית לימוד למבחן
-    description: תוכנית יום-יום עד המבחן, שנבנית ממה שנשאל במבחני העבר, מסדר ההרצאות וממה שאתם כבר יודעים.
+    description: לוח זמנים יומי עד תאריך המבחן לפי רמת השליטה שלכם בכל מושג ודרישות הקדם.
     inputs:
       exam_date: { label: תאריך המבחן, help: "YYYY-MM-DD. ריק = התאריך שהוגדר לקורס" }
-      minutes_per_day: { label: דקות ביום, help: "בשימוש כשלא הגדרתם זמן פנוי לכל יום בשבוע" }
+      minutes_per_day: { label: דקות ביום }

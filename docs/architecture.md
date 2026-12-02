@@ -196,7 +196,7 @@ The student never receives the full solution, only the corrected first wrong ste
 - **Mistakes notebook:** every wrong answer is diagnosed ("the misconception behind it") and returns the next day as a *new* question on the same misconception. Two correct answers on different days resolve it; a wrong answer resets it.
 - **Today's session:** one button that mixes, within about 20 minutes, due flashcards, mistake retries, questions on the weakest concepts (only those whose prerequisites are not weak), and one solid concept that hasn't been practiced for the longest time (interleaving).
 - **Concept graph:** prerequisite links extracted by the model are cleaned up (cycles broken, redundant links removed) and laid out in stages from foundations to advanced, colored by mastery.
-- **Study plan:** the past exams (each read once into an exam bank), the lecture order, mastery and the student's free time → a strategy from the model, laid on the days to the exam by code ([rfc-study-plan.md](rfc-study-plan.md)).
+- **Study plan:** exam date + mastery + prerequisites → a daily schedule.
 
 ## Plugins
 

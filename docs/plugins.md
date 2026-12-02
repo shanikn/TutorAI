@@ -121,7 +121,7 @@ The UI already knows how to display all of them. The full schemas are in `packag
 | `flashcards` | `cards[]` (front/back/concept) | Added automatically to spaced repetition |
 | `diagram` | Mermaid + explanation | A diagram |
 | `exam_simulation` | Questions with `points`, `rubric`, `model_answer` | An exam with a timer and rubric-based grading |
-| `study_plan` | How the exam is built, weeks with goals, and every day to the exam with its tasks (`version: 2`) | A study plan |
+| `study_plan` | Days and tasks | A study plan |
 | `solution_check` | The student's steps with a status per step, SymPy-checkable claims, the first error, graded hints | Step-by-step feedback with verified math |
 | `interactive_widget` | A self-contained HTML document | A sandboxed iframe (no network, no data access) with the bundled Viz Kit: three.js 3D scenes, 2D plots, controls, KaTeX formulas |
 | `concept_map` | Concepts and prerequisites | (Reserved for future use) |
@@ -173,8 +173,6 @@ export default defineTool<"quiz">({
 | `ctx.params` | The field values |
 | `ctx.retrieve(opts)` | `{ text, sections, truncated }`: formatted material with section ids |
 | `ctx.concepts()` | Concepts with `mastery` (0–1), `attempts`, `prerequisites` |
-| `ctx.exams()` | The course's past exams, or `null` when there are none: every question (type, points, concepts, the exam's own section ids) and what each concept weighs in the exams. Each exam file is read by the model once and saved. See [rfc-study-plan.md](rfc-study-plan.md) §4 |
-| `ctx.study()` | What a planner needs beyond concepts and exams: the lectures in order with the concepts first taught in each, the student's minutes per weekday, days with an open deadline, open mistakes per concept, and the current study plan with the ids of its finished tasks |
 | `ctx.llm.object(schema, opts)` | Structured output from a Zod schema |
 | `ctx.llm.text(opts)` / `ctx.llm.stream(opts, onDelta)` | Free text / streaming |
 | `ctx.progress(pct, msg)` | Updates the progress bar |

@@ -89,8 +89,7 @@ export const ExamSimulation = z.object({
 });
 export type ExamSimulation = z.infer<typeof ExamSimulation>;
 
-/** The first plan format (before docs/rfc-study-plan.md). Plans saved in it are still shown, never written. */
-export const LegacyStudyPlan = z.object({
+export const StudyPlan = z.object({
   title: z.string(),
   exam_date: z.string(),
   days: z.array(
@@ -107,56 +106,7 @@ export const LegacyStudyPlan = z.object({
     }),
   ),
 });
-export type LegacyStudyPlan = z.infer<typeof LegacyStudyPlan>;
-
-export const PLAN_ACTIVITIES = ["warmup", "learn", "practice", "exam_questions", "review", "checkpoint", "mock_exam"] as const;
-export type PlanActivity = (typeof PLAN_ACTIVITIES)[number];
-export const PLAN_TRIAGE = ["must", "should", "if_time"] as const;
-export type PlanTriage = (typeof PLAN_TRIAGE)[number];
-
-/**
- * A study plan to the exam (docs/rfc-study-plan.md): what the past exams ask, the weeks with their
- * goals, and every day until the exam with its tasks. Days with nothing planned have kind "rest".
- */
-export const StudyPlan = z.object({
-  version: z.literal(2),
-  title: z.string(),
-  exam_date: z.string(),
-  exam_read: z.string().describe("Two or three sentences: how the exam is built and what that means for studying"),
-  confidence: z.enum(["high", "medium", "low"]).describe("How much past-exam evidence the plan rests on"),
-  source: z.enum(["model", "rules"]).describe("rules: the model was unavailable and the plan was built from the exam weights alone"),
-  tips: z.array(z.string()),
-  cut: z.array(z.object({ concept: z.string(), reason: z.string() })).describe("Concepts left out because the time is short"),
-  weeks: z.array(z.object({ n: z.number().int(), title: z.string(), goal: z.string(), exam_focus: z.string() })),
-  days: z.array(
-    z.object({
-      date: z.string(),
-      week: z.number().int(),
-      title: z.string(),
-      kind: z.enum(["study", "mock", "review", "rest"]),
-      minutes: z.number(),
-      items: z.array(
-        z.object({
-          id: z.string().describe("Stable within the course's plans; survives moving the plan forward"),
-          unit: z.string(),
-          title: z.string(),
-          concepts: z.array(z.string()),
-          activity: z.enum(PLAN_ACTIVITIES),
-          minutes: z.number(),
-          why: z.string(),
-          triage: z.enum(PLAN_TRIAGE),
-          citations: Citations,
-        }),
-      ),
-    }),
-  ),
-});
 export type StudyPlan = z.infer<typeof StudyPlan>;
-export type PlanDay = StudyPlan["days"][number];
-export type PlanItem = PlanDay["items"][number];
-
-/** True for a plan in the current format (a plan saved by an older version is a LegacyStudyPlan). */
-export const isStudyPlan = (data: unknown): data is StudyPlan => !!data && typeof data === "object" && (data as { version?: unknown }).version === 2;
 
 export const InteractiveWidget = z.object({
   title: z.string(),
@@ -262,38 +212,6 @@ export const RecordingMatch = z.object({
   ),
 });
 export type RecordingMatch = z.infer<typeof RecordingMatch>;
-
-export const EXAM_QUESTION_TYPES = ["mcq", "short", "open", "computation", "proof", "case", "essay", "other"] as const;
-export type ExamQuestionType = (typeof EXAM_QUESTION_TYPES)[number];
-export const EXAM_SKILLS = ["recall", "understand", "apply", "analyze", "prove"] as const;
-export type ExamSkill = (typeof EXAM_SKILLS)[number];
-
-/**
- * One past exam, question by question (docs/rfc-study-plan.md §4). Not a tool output: the app
- * analyzes each sample-exam file once and stores the result; tools read it through `ctx.exams()`.
- */
-export const ExamAnalysis = z.object({
-  exam_label: z.string().describe('Which exam this is, as written in it or in the file name, e.g. "2025, term A". "" if unknown'),
-  duration_minutes: z.number().int().describe("-1 if not stated"),
-  total_points: z.number().describe("-1 if not stated"),
-  materials_allowed: z.string().describe('e.g. "closed book", "statute book only". "" if not stated'),
-  structure_notes: z.string().describe("One or two sentences: how the exam is built (parts, a choice between questions, what graders ask for)"),
-  questions: z
-    .array(
-      z.object({
-        ref: z.string().describe('Short label as in the exam, e.g. "Q1", "Q2a"'),
-        type: z.enum(EXAM_QUESTION_TYPES),
-        points: z.number().describe("-1 if not stated"),
-        concepts: z.array(z.string()).describe("Exact names from the course concept list that the question tests, most central first. [] if none fits"),
-        skill: z.enum(EXAM_SKILLS),
-        difficulty: z.number().int().describe("1 easy, 2 medium, 3 hard"),
-        gist: z.string().describe("One sentence: what the question asks, without solving it"),
-        citations: Citations,
-      }),
-    )
-    .describe("Every question or sub-question that is graded separately, in exam order"),
-});
-export type ExamAnalysis = z.infer<typeof ExamAnalysis>;
 
 export const ARTIFACT_SCHEMAS = {
   markdown_doc: MarkdownDoc,

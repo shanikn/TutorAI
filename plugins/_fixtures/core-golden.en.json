@@ -177,43 +177,5 @@
       "How do you check whether two events are independent?"
     ],
     "missing": ""
-  },
-  "exam-analyze": {
-    "exam_label": "Moed A",
-    "duration_minutes": 180,
-    "total_points": 100,
-    "materials_allowed": "Statute book only",
-    "structure_notes": "Two open case questions, 50 points each, both required. Each asks for a discussion of every issue, with references to statute and case law.",
-    "questions": [
-      {
-        "ref": "Question 1",
-        "type": "case",
-        "points": 50,
-        "concepts": [
-          "Offer",
-          "Acceptance"
-        ],
-        "skill": "analyze",
-        "difficulty": 2,
-        "gist": "A laptop sale on social media: whether the post is an offer, and what a reply that changed the price amounts to.",
-        "citations": [
-          "S1"
-        ]
-      },
-      {
-        "ref": "Question 2",
-        "type": "case",
-        "points": 50,
-        "concepts": [
-          "Remedies for breach"
-        ],
-        "skill": "analyze",
-        "difficulty": 2,
-        "gist": "A contractor finishes a renovation late: whether the contract can be cancelled, and which damages the owner can claim.",
-        "citations": [
-          "S2"
-        ]
-      }
-    ]
   }
 }

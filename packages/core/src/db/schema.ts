@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 7;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -8,7 +8,6 @@ CREATE TABLE IF NOT EXISTS courses (
   name TEXT NOT NULL,
   exam_date TEXT,
   minutes_per_day INTEGER NOT NULL DEFAULT 90,
-  week_minutes TEXT,                                -- v8: JSON of 7 numbers, Sunday first (minutes on each weekday); NULL = minutes_per_day every day
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -212,23 +211,5 @@ CREATE TABLE IF NOT EXISTS weeks (
   inputs_hash TEXT NOT NULL,                        -- the lecture's files when it was written
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (course_id, n)
-);
-
--- Each past exam, question by question (docs/rfc-study-plan.md §4). Written once per file.
-CREATE TABLE IF NOT EXISTS exam_analyses (
-  source_id INTEGER PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
-  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  inputs_hash TEXT NOT NULL,                        -- the file, its sections and the concept list when it was analyzed
-  data TEXT NOT NULL,                               -- JSON ExamAnalysis
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
--- The study-plan tasks the student finished (docs/rfc-study-plan.md §7). Kept apart from the plan
--- artifact, so ticks survive moving the plan forward.
-CREATE TABLE IF NOT EXISTS plan_done (
-  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  item_id TEXT NOT NULL,
-  done_at TEXT NOT NULL,                            -- YYYY-MM-DD (local)
-  PRIMARY KEY (course_id, item_id)
 );
 `;

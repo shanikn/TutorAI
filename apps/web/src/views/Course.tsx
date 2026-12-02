@@ -15,7 +15,6 @@ import { ArtifactView, ArtifactList } from "./ArtifactView.tsx";
 import { Tutor } from "./Tutor.tsx";
 import { Review } from "./Review.tsx";
 import { ProgressView } from "./Progress.tsx";
-import { PlanScreen } from "./Plan.tsx";
 
 export function CourseView({ id, tab, sub }: { id: number; tab: string; sub?: string }) {
   const engine = useEngine();
@@ -76,7 +75,6 @@ export function CourseView({ id, tab, sub }: { id: number; tab: string; sub?: st
       {tab === "tutor" && <Tutor courseId={id} />}
       {tab === "review" && <Review courseId={id} />}
       {tab === "progress" && <ProgressView courseId={id} />}
-      {tab === "plan" && <PlanScreen courseId={id} />}
       {tab === "artifacts" && (sub ? <ArtifactView courseId={id} artifactId={Number(sub)} /> : <ArtifactList courseId={id} />)}
       <EditCourse open={edit} onClose={() => setEdit(false)} id={id} />
     </div>

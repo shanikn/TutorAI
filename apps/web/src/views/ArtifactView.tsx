@@ -285,6 +285,9 @@ function PlanView({ plan, courseId }: { plan: StudyPlan; courseId: number }) {
           </span>
         </div>
         <p className="text-slate-700" dir="auto">{plan.exam_read}</p>
+        <a className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline" href={href.course(courseId, "plan")}>
+          {t("לפתיחה כמסלול, עם סימון משימות", "Open as a path, with tasks to tick")}
+        </a>
         {plan.source === "rules" && (
           <p className="text-sm text-slate-500">{t("המודל לא היה זמין, ולכן התוכנית נבנתה ממשקלי המבחן בלבד. אפשר לבנות אותה שוב מאוחר יותר.", "The model was unavailable, so this plan was built from the exam weights alone. You can build it again later.")}</p>
         )}

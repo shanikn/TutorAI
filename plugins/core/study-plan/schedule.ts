@@ -413,9 +413,11 @@ export function schedulePlan(input: ScheduleInput): StudyPlan {
     const own = named.get(w.n);
     if (own) return own;
     const final = calendar.days.some((d) => d.week === w.n && d.final);
+    // A week the strategy left empty may still hold reviews of earlier weeks.
+    const busy = days.some((d) => d.week === w.n && d.items.some((i) => i.activity !== "warmup"));
     return final
       ? { n: w.n, title: t("סימולציות וחזרה", "Mocks and review"), goal: t("לפתור מבחן מלא בזמן, ולדעת איפה הנקודות הולכות לאיבוד", "Sit a full exam on the clock, and know where the points are lost"), exam_focus: "" }
-      : { n: w.n, title: t("שבוע פנוי", "A free week"), goal: "", exam_focus: "" };
+      : { n: w.n, title: busy ? t("חזרה ותרגול", "Review and practice") : t("שבוע פנוי", "A free week"), goal: "", exam_focus: "" };
   });
 
   return {

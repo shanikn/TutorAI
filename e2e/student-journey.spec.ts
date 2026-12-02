@@ -309,3 +309,46 @@ test("a citation opens the original PDF at the cited page", async ({ page }) => 
   await expect(page.getByRole("dialog").getByRole("link", { name: "פתיחה בלשונית חדשה" })).toBeVisible();
   expect(violations).toEqual([]);
 });
+
+test("law: a study plan from the past exam, as a path of days with tasks to tick", async ({ page }) => {
+  await onboard(page);
+  await page.getByRole("button", { name: "קורס לדוגמה: דיני חוזים" }).click();
+  await tab(page, /תכנית לימוד/).click();
+
+  // Set-up: the exam date is already there, the past exam was found, and Saturday becomes a day off.
+  const setup = page.getByTestId("plan-setup");
+  await expect(setup.getByText("נמצא מבחן עבר אחד")).toBeVisible();
+  const saturday = setup.getByRole("button", { name: /^שבת:/ });
+  await saturday.click();
+  await saturday.click();
+  await expect(saturday).toHaveAccessibleName("שבת: מנוחה");
+  await setup.getByRole("button", { name: "בניית התוכנית" }).click();
+
+  // The plan says how the exam is built, and today's tasks come first.
+  const plan = page.getByTestId("plan");
+  await expect(plan.getByTestId("plan-exam")).toContainText("שתי שאלות אירוע", { timeout: 20_000 });
+  const today = plan.getByTestId("plan-day").first();
+  await expect(today.getByTestId("plan-task")).toHaveCount(2);
+  await expect(today).toContainText("ללמוד: הצעה וקיבול");
+  await expect(plan.getByTestId("plan-done-count")).toContainText("0 /");
+  await expect(plan.getByTestId("plan-path")).toContainText("יום מנוחה");
+
+  // Ticking today's tasks finishes the day: the count, the node on the path and the streak follow.
+  await today.getByRole("checkbox", { name: /ללמוד: הצעה וקיבול/ }).click();
+  await expect(plan.getByTestId("plan-done-count")).toContainText("1 /");
+  await today.getByRole("checkbox", { name: /חימום יומי/ }).click();
+  await expect(today).toContainText("היום הזה הושלם");
+  await expect(plan.getByTestId("plan-node").first()).toHaveAttribute("data-state", "done");
+
+  // A later day opens from the path, and a past-exam task points at the exam itself.
+  await plan.getByRole("button", { name: /שאלות ממבחני עבר: הצעה וקיבול/ }).click();
+  const later = plan.getByTestId("plan-day").nth(1);
+  await expect(later.getByTestId("plan-task").filter({ hasText: "שאלות ממבחני עבר" }).getByTestId("cite-chip")).toHaveCount(1);
+
+  // The ticks are saved apart from the plan: they are still there after leaving the page, and Home shows today.
+  await tab(page, /חומרים/).click();
+  await tab(page, /תכנית לימוד/).click();
+  await expect(page.getByTestId("plan-done-count")).toContainText("1 /");
+  await page.goto("/#/");
+  await expect(page.getByTestId("plan-today-card")).toContainText("כל המשימות של היום בוצעו");
+});

@@ -1,6 +1,6 @@
 # RFC: A study plan built from the past exams
 
-Status: **accepted; phases 1 and 2 implemented** · Owner: core maintainers · Scope: `packages/sdk` (two additions to `ToolContext`, one schema), `packages/core/src/learner/exams.ts`, new tables in `packages/core/src/db/schema.ts`, `plugins/core/study-plan`, a new course tab in `apps/web`
+Status: **accepted; implemented** · Owner: core maintainers · Scope: `packages/sdk` (two additions to `ToolContext`, one schema), `packages/core/src/learner/exams.ts`, new tables in `packages/core/src/db/schema.ts`, `plugins/core/study-plan`, a new course tab in `apps/web`
 
 ## 1. Summary
 
@@ -93,7 +93,17 @@ Every reason names its evidence ("in 4 of 5 exams, about 20% of the points"). No
 
 ## 6. The path (phase 3)
 
-A `plan` tab on the course page: setup (exam date, minutes, weekdays, how many past exams were found), a "how your exam is built" card, the path of days grouped by weeks, the tasks of a day with a "start" link to the right tool, and the banner of D7. Home gets a "today" card. The streak counts a day with a finished daily session or a finished plan task.
+A `plan` tab on the course page (`apps/web/src/views/Plan.tsx`), reached from "Study plan" in the sidebar:
+
+- **Set-up:** the exam date, the minutes of a full day, and each weekday as a full day, a half day or a day off (D8), with how many past exams were found. The same form is the plan's settings.
+- **Today:** today's tasks first, each with a "start" link to the right tool (learn → explainer, practice → quiz, past questions → the exam's own pages and "check my solution", review → flashcards, mock → a new exam in the exams' style, warm-up → the daily session) and a tick.
+- **How the exam is built:** the plan's reading of the exam, how strong the evidence is, the tips, and what was left out and why.
+- **The path:** every day to the exam as a node, grouped by weeks with their theme and goal. A day is done when all its tasks are ticked; a past day with tasks left is marked. A node opens its day.
+- **Falling behind (D7):** a banner with "rebuild" (the model) and "move forward" (no model).
+
+Ticks are saved in `plan_done`, apart from the plan. Finishing the daily session ticks today's warm-up. The streak counts a day with a finished daily session or a finished plan task. Home shows a "today in your plan" card for the current course, and the Progress page lists today's tasks.
+
+The logic that can be tested without a browser (a day's state, progress, what is owed, weekdays to minutes) is in `apps/web/src/platform/plan.ts`.
 
 ## 7. Data
 
@@ -101,7 +111,7 @@ A `plan` tab on the course page: setup (exam date, minutes, weekdays, how many p
 |---|---|
 | `exam_analyses` (phase 1) | `source_id` (key), `course_id`, `inputs_hash`, `data` (JSON `ExamAnalysis`), `created_at` |
 | `courses.week_minutes` (phase 2, schema v8) | JSON of 7 numbers, Sunday first; NULL = `minutes_per_day` every day |
-| `plan_done` (phase 2; the ticks are set from the screen of phase 3) | `course_id`, `item_id`, `done_at` |
+| `plan_done` (phase 2; ticked from the path of phase 3) | `course_id`, `item_id`, `done_at` |
 
 Task ids start with a stamp that differs for every plan of a course (`p270101`, then `p270101b`), so a tick of an old plan never marks a task of a new one. Moving a plan forward keeps the ids.
 
@@ -118,8 +128,8 @@ No new network calls and no new service: the same model the student connected re
 ## 10. Phases
 
 1. This RFC, the exam bank, `ctx.exams()`.
-2. `ctx.study()`, `StudyPlan` version 2, the prompt, the scheduler, evals. The plan is shown as a list of days (the old plan view, rewritten); the weekdays are not editable yet.
-3. The path screen, ticks, streak, the "today" cards, the falling-behind banner.
+2. `ctx.study()`, `StudyPlan` version 2, the prompt, the scheduler, evals. The plan is shown as a list of days (the old plan view, rewritten).
+3. The path screen, the weekdays, ticks, streak, the "today" cards, the falling-behind banner.
 
 ## 11. Later
 

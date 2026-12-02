@@ -50,6 +50,7 @@ import { ServerLLM } from "./platform/server-llm.ts";
 import { moodleApi } from "./platform/moodle.ts";
 import { importFiles, type ImportOutcome, type SyncDeps } from "./moodle/sync.ts";
 import { refreshDeadlines } from "./moodle/deadlines.ts";
+import { currentPlan } from "./platform/plan.ts";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -615,10 +616,35 @@ export class Engine {
 
   finishSession(courseId: number, items: number, correct: number, seconds: number) {
     this.store.addSession({ course_id: courseId, day: localDay(), items, correct, seconds: Math.round(seconds) });
+    // The daily session is the plan's warm-up: finishing it ticks today's.
+    const warmup = this.plan(courseId)?.data.days.find((d) => d.date === localDay())?.items.find((i) => i.activity === "warmup");
+    if (warmup) this.store.setPlanDone(courseId, warmup.id, localDay());
   }
 
+  /** Days in a row with a finished daily session or a finished task of the study plan. */
   streak(courseId: number) {
-    return streakDays(this.store.sessionDays(courseId), localDay());
+    const days = new Set([...this.store.sessionDays(courseId), ...this.store.planDone(courseId).map((d) => d.done_at)]);
+    return streakDays([...days], localDay());
+  }
+
+  /* ---------------- study plan (docs/rfc-study-plan.md §6) ---------------- */
+  /** The course's current plan: its newest study-plan artifact in the current format. */
+  plan(courseId: number) {
+    return currentPlan(this.store.artifacts(courseId));
+  }
+
+  planDone(courseId: number): Set<string> {
+    return new Set(this.store.planDone(courseId).map((d) => d.item_id));
+  }
+
+  tickPlanItem(courseId: number, itemId: string, done: boolean) {
+    this.store.setPlanDone(courseId, itemId, done ? localDay() : null);
+  }
+
+  /** Builds the plan with the model, or with "shift" moves the current one forward from today without it. */
+  buildPlan(courseId: number, mode: "build" | "shift", onProgress?: (pct: number, msg: string) => void, onOutput?: (chars: number) => void) {
+    const course = this.store.course(courseId);
+    return this.run("study-plan", courseId, { exam_date: course?.exam_date ?? "", minutes_per_day: course?.minutes_per_day ?? 90, ...(mode === "shift" ? { mode } : {}) }, onProgress, onOutput);
   }
 
   /* ---------------- backup ---------------- */

@@ -6,6 +6,7 @@ import { Badge, Button, Card, Empty, Field, Modal, inputClass } from "../ui/comp
 import { t } from "../i18n.tsx";
 import { MoodleHomeButton } from "../ui/Moodle.tsx";
 import { MoodleComingUp } from "../ui/MoodleDeadlines.tsx";
+import { PlanToday } from "../ui/PlanToday.tsx";
 
 export function daysUntil(date: string | null): number | null {
   if (!date) return null;
@@ -100,7 +101,7 @@ export function Home({ onNewCourse }: { onNewCourse: () => void }) {
         {quick().map((x, i) => (
           <a
             key={x.label}
-            href={course ? href.course(course.id, "studio", x.id || undefined) : "#/"}
+            href={course ? (x.id === "study-plan" ? href.course(course.id, "plan") : href.course(course.id, "studio", x.id || undefined)) : "#/"}
             onClick={(e) => {
               if (!course) {
                 e.preventDefault();
@@ -116,6 +117,8 @@ export function Home({ onNewCourse }: { onNewCourse: () => void }) {
           </a>
         ))}
       </div>
+
+      {course && <PlanToday courseId={course.id} />}
 
       <MoodleComingUp />
 

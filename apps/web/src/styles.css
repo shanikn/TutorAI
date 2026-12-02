@@ -1,0 +1,205 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "@fontsource-variable/rubik";
+@import "@fontsource-variable/heebo";
+
+/*
+ * Design system "Slate & Indigo" (from a neutral SaaS palette: #F8FAFC, #E2E8F0, #94A3B8,
+ * #334155, #0F172A, plus an indigo accent): cool slate neutrals, near-black slate ink,
+ * indigo for actions and for the active item. Tools are marked by flat, colour-tinted
+ * squircles. Colour otherwise carries meaning only.
+ * "brand" and "slate" are remapped so every existing class follows the system.
+ */
+@theme {
+  --font-sans: "Rubik Variable", "Heebo Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Rubik Variable", "Heebo Variable", system-ui, sans-serif;
+
+  --color-ink: #0f172a;
+  --color-ink-2: #334155;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-surface: #ffffff;
+  --color-canvas: #f8fafc;
+  --color-sidebar: #f1f5f9;
+  --color-hover: #eef2f7;
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-marker: #4f46e5;
+  --color-marker-soft: #e0e7ff;
+
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-accent: #f59e0b;
+
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow: 0 3px 10px -3px rgb(15 23 42 / 0.10), 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow-xl: 0 24px 48px -12px rgb(15 23 42 / 0.22), 0 0 0 1px rgb(15 23 42 / 0.06);
+}
+
+html,
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; font-weight: 600; }
+::selection { background: #c7d2fe; color: var(--color-ink); }
+:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; border-radius: 8px; }
+
+/* Flat tinted squircles for tools, courses and quick actions (tint + matching icon colour). */
+.tile-grad-1 { background: #e0e7ff; color: #4338ca !important; }  /* indigo */
+.tile-grad-2 { background: #e0f2fe; color: #0369a1 !important; }  /* sky */
+.tile-grad-3 { background: #ede9fe; color: #6d28d9 !important; }  /* violet */
+.tile-grad-4 { background: #d1fae5; color: #047857 !important; }  /* emerald */
+.tile-grad-5 { background: #fef3c7; color: #b45309 !important; }  /* amber */
+.tile-grad-6 { background: #ffe4e6; color: #be123c !important; }  /* rose */
+.tile-grad-7 { background: #cffafe; color: #0e7490 !important; }  /* cyan */
+.tile-grad-8 { background: #e2e8f0; color: #334155 !important; }  /* slate */
+[class*="tile-grad-"] { box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.05) !important; }
+
+/* Active navigation: a highlighter stroke instead of a grey fill. */
+.nav-active { color: #3730a3; background: var(--color-marker-soft); box-shadow: inset 3px 0 0 var(--color-marker); }
+[dir="rtl"] .nav-active { box-shadow: inset -3px 0 0 var(--color-marker); }
+
+/* Rendered markdown */
+.prose-he {
+  line-height: 1.75;
+  font-size: 15px;
+  color: #1e293b;
+}
+.prose-he h1 { font-size: 1.4rem; font-weight: 600; margin: 1rem 0 .5rem; }
+.prose-he h2 { font-size: 1.2rem; font-weight: 600; margin: 1rem 0 .5rem; }
+.prose-he h3 { font-size: 1.05rem; font-weight: 600; margin: .75rem 0 .25rem; }
+.prose-he p { margin: .5rem 0; }
+.prose-he ul { list-style: disc; padding-inline-start: 1.4rem; margin: .5rem 0; }
+.prose-he ol { list-style: decimal; padding-inline-start: 1.4rem; margin: .5rem 0; }
+.prose-he li { margin: .2rem 0; }
+.prose-he code { background: #f1f5f9; padding: 0 .3rem; border-radius: .25rem; font-size: .9em; direction: ltr; unicode-bidi: embed; }
+.prose-he pre { background: #0f172a; color: #ededed; padding: .9rem 1rem; border-radius: .75rem; overflow-x: auto; direction: ltr; text-align: left; }
+.prose-he pre code { background: none; color: inherit; }
+.prose-he table { border-collapse: collapse; margin: .5rem 0; }
+.prose-he td, .prose-he th { border: 1px solid #ebebeb; padding: .25rem .5rem; }
+.prose-he blockquote { border-inline-start: 3px solid #dcdcdc; padding-inline-start: .75rem; color: #535357; }
+/* Formulas: always LTR, one fixed look everywhere. */
+.math-box {
+  direction: ltr; text-align: center; position: relative;
+  margin: .75rem 0; padding: .85rem 1rem; overflow-x: auto; overflow-y: hidden;
+  background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3px solid #4f46e5; border-radius: .75rem;
+  cursor: copy;
+}
+.math-box::after {
+  content: "LaTeX"; position: absolute; top: .3rem; right: .5rem;
+  font: 600 .6rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .05em; color: #a1a1a6;
+}
+.math-box.copied::after { content: attr(data-copied); color: #059669; }
+.math-box .katex-display { margin: 0; }
+.math-box .katex { font-size: 1.15em; }
+.math-inline { direction: ltr; unicode-bidi: isolate; display: inline-block; padding: 0 .12em; }
+.prose-he .katex { direction: ltr; unicode-bidi: isolate; }
+.prose-he bdi { unicode-bidi: isolate; }
+
+.mermaid-host svg { max-width: 100%; height: auto; margin: 0 auto; }
+
+@keyframes pulse-soft { 50% { opacity: .55; } }
+.animate-pulse-soft { animation: pulse-soft 1.6s ease-in-out infinite; }
+
+/* ---------- Waiting states: a calm, slowly turning gradient orb ---------- */
+@keyframes orb-spin { to { transform: rotate(360deg); } }
+@keyframes orb-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes dot-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes bar-sheen { from { transform: translateX(120%); } to { transform: translateX(-220%); } }
+.wait-orb {
+  position: relative; display: inline-block; width: 52px; height: 52px; border-radius: 999px;
+  animation: orb-breathe 3.2s ease-in-out infinite;
+}
+.wait-orb::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: conic-gradient(from 0deg, #4f46e5, #38bdf8, #a78bfa, #c7d2fe, #4f46e5);
+  animation: orb-spin 7s linear infinite;
+}
+.wait-orb::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: radial-gradient(circle at 35% 28%, rgba(255,255,255,.95), rgba(255,255,255,.35) 38%, transparent 68%),
+              radial-gradient(circle at 70% 85%, rgba(0,0,0,.10), transparent 55%);
+}
+.wait-orb-sm { width: 16px; height: 16px; }
+.wait-dot { animation: dot-pulse 1.2s ease-in-out infinite; }
+.wait-dots { display: inline-flex; gap: 3px; }
+.wait-dots i { width: 4px; height: 4px; border-radius: 99px; background: currentColor; animation: dot-pulse 1.2s ease-in-out infinite; }
+.wait-dots i:nth-child(2) { animation-delay: .2s; }
+.wait-dots i:nth-child(3) { animation-delay: .4s; }
+.wait-bar::after {
+  content: ""; position: absolute; inset: 0; width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+  animation: bar-sheen 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wait-orb, .wait-orb::before, .wait-dot, .wait-dots i, .wait-bar::after { animation: none; }
+}
+
+@keyframes selectIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-[selectIn"] { animation: none !important; }
+}
+
+/* Tutor: shown while an answer is being typed out */
+.typing-caret {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  animation: typingPulse 1s ease-in-out infinite;
+}
+@keyframes typingPulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-caret { animation: none; opacity: 0.6; }
+}
+
+/* Lecture assistant (docs/rfc-lecture-assistant.md) */
+::highlight(lecture-asked) {
+  background-color: rgb(245 158 11 / 0.14);
+  text-decoration: underline dotted rgb(217 119 6 / 0.8);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.lecture-askable ::selection { background: rgb(245 158 11 / 0.28); }
+.sel-menu { animation: selMenuIn .12s ease-out; }
+@keyframes selMenuIn { from { opacity: 0; } to { opacity: 1; } }
+@media (hover: hover) {
+  .askable .ask-part { opacity: 0; }
+  .askable:hover .ask-part, .askable .ask-part:focus-visible { opacity: 1; }
+}
+@media (min-width: 1024px) {
+  html.lecture-panel-open main { margin-inline-end: 420px; }
+}
+@media (prefers-reduced-motion: reduce) { .sel-menu { animation: none; } }
+/* The composer box shows focus itself (focus-within border). */
+.la-input:focus-visible { outline: none; }
+.lecture-askable { padding-bottom: 4.5rem; }
+/* Select shows focus with its own border and ring. */
+.select-trigger:focus-visible { outline: none; }

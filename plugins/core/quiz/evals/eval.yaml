@@ -1,0 +1,7 @@
+fixture: probability
+params: { count: 4, difficulty: medium, concept: "" }
+checks:
+  min_items: 4
+  min_citation_coverage: 1
+  min_hebrew_ratio: 0.5
+  judge: "Does every multiple-choice question have exactly one correct answer, and do the questions test understanding rather than memorization?"

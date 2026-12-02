@@ -1,0 +1,14 @@
+node_modules
+dist
+.DS_Store
+*.log
+test-results
+playwright-report
+.env
+# Local Claude Code files stay private; only the shared /contribute command is in the repo.
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/contribute/
+
+e2e-local/.state.json

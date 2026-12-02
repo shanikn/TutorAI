@@ -1,0 +1,10 @@
+TutorAI
+Copyright 2026 Yair Barak and TutorAI contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party code adapted into this repository is listed below with its
+copyright and license. Dependencies installed from npm are not listed here;
+each keeps its own license in its package.
+
+(No third-party code has been adapted into this repository yet.)

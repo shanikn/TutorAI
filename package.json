@@ -1,0 +1,40 @@
+{
+  "name": "tutorai",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TutorAI — local-first AI study companion for university students",
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "plugins",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @tutorai/web",
+    "build": "npm run build -w @tutorai/web",
+    "preview": "npm run preview -w @tutorai/web",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "eval": "vitest run plugins",
+    "eval:live": "TUTORAI_LIVE=1 vitest run plugins/evals.test.ts",
+    "e2e": "playwright test",
+    "check": "npm run typecheck && npm run test && npm run e2e",
+    "fixtures": "node scripts/make-fixtures.mjs",
+    "screenshots": "node scripts/readme-screenshots.mjs",
+    "local:dev": "npm run build && tsx apps/local/src/main.ts serve --dev",
+    "local:build": "npm run build -w @tutorai/local",
+    "e2e:local": "playwright test -c playwright.local.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "5.9",
+    "vitest": "^3.2.7",
+    "zod": "^4.6.7"
+  }
+}

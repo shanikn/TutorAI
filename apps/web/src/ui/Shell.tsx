@@ -1,5 +1,6 @@
 import { LocalStatus } from "./LocalComputer.tsx";
 import { MoodleHomeButton } from "./Moodle.tsx";
+import { ContributeButton } from "./Contribute.tsx";
 import { ToolLineIcon } from "./toolIcons.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -18,6 +19,7 @@ import {
   GraduationCap,
   House,
   Layers,
+  Lightbulb,
   Menu,
   MessageSquare,
   MessagesSquare,
@@ -340,6 +342,13 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
             </span>
           </a>
         )}
+        <ContributeButton
+          trigger={(open) => (
+            <NavItem icon={<Lightbulb size={16} />} onClick={open}>
+              {t("להוסיף או לשנות משהו", "Add or change something")}
+            </NavItem>
+          )}
+        />
         <NavItem href={href.settings()} icon={<SettingsIcon size={16} />} active={route.name === "settings"} onClick={onNavigate}>
           {t("הגדרות", "Settings")}
         </NavItem>

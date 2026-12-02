@@ -28,6 +28,19 @@ test("onboarding takes under a minute and needs no install", async ({ page }) =>
   await expect(page.getByText("מצב הדגמה").first()).toBeVisible();
 });
 
+test("the sidebar offers a ready prompt for changing TutorAI with Claude Code", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await onboard(page);
+  await page.getByRole("button", { name: "להוסיף או לשנות משהו" }).click();
+  const dialog = page.getByRole("dialog", { name: "רוצים להוסיף או לשנות משהו?" });
+  await dialog.getByRole("textbox").fill("כלי שמשווה בין פסקי דין");
+  await dialog.getByRole("button", { name: "העתקת ההנחיה" }).click();
+  await expect(dialog.getByRole("button", { name: "הועתק" })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("כלי שמשווה בין פסקי דין");
+  expect(copied).toContain("/contribute");
+});
+
 test("after connecting a real AI, the first course is created with its files in the same flow", async ({ page }) => {
   await page.route("https://api.anthropic.com/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"id":"claude-haiku-5-5","type":"model"}' }));
   await page.goto("/");

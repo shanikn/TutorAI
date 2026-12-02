@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ARTIFACT_TYPES, type ArtifactPayload, type ArtifactType } from "./artifacts.ts";
+import { ARTIFACT_TYPES, type ArtifactPayload, type ArtifactType, type ExamQuestionType, type ExamSkill } from "./artifacts.ts";
 
 /* ------------------------------------------------------------------ */
 /* Manifest (plugin.yaml)                                              */
@@ -187,6 +187,74 @@ export interface ConceptInfo {
   attempts: number;
 }
 
+/** One question of a past exam (docs/rfc-study-plan.md §4). */
+export interface ExamQuestion {
+  /** Stable key: "E<sourceId>.<n>", n = the question's place in its exam (from 1). */
+  key: string;
+  sourceId: number;
+  examLabel: string;
+  /** The label in the exam itself, e.g. "Q2a". */
+  ref: string;
+  type: ExamQuestionType;
+  /** -1 when the exam does not state it. */
+  points: number;
+  /** The question's part of its exam's points, 0..1. */
+  share: number;
+  /** Course concepts it tests (exact names), most central first. */
+  concepts: string[];
+  skill: ExamSkill;
+  /** 1 easy, 2 medium, 3 hard. */
+  difficulty: number;
+  gist: string;
+  /** Section ids of the exam file where the question appears. */
+  citations: string[];
+}
+
+/** How much the past exams ask about one concept. */
+export interface ExamConceptWeight {
+  name: string;
+  /** Exams that test it. */
+  exams: number;
+  questions: number;
+  /** Its part of an exam's points, averaged over all the exams (0..1). */
+  share: number;
+  /** Question types it appears in, most common first. */
+  types: ExamQuestionType[];
+  questionKeys: string[];
+}
+
+/** What the course's past exams look like, computed from their saved analyses. */
+export interface ExamBlueprint {
+  exams: {
+    sourceId: number;
+    name: string;
+    label: string;
+    durationMinutes: number;
+    totalPoints: number;
+    materialsAllowed: string;
+    structureNotes: string;
+    questionCount: number;
+  }[];
+  format: {
+    /** Typical duration (median of the exams that state one), or -1. */
+    durationMinutes: number;
+    /** Typical number of questions (median). */
+    questionCount: number;
+    /** Part of the points per question type, averaged over the exams, largest first. */
+    types: { type: ExamQuestionType; share: number; questions: number }[];
+  };
+  /** Tested concepts, heaviest first. */
+  concepts: ExamConceptWeight[];
+  /** Course concepts that no exam question tests. */
+  untested: string[];
+  questions: ExamQuestion[];
+}
+
+export interface ExamsOptions {
+  /** Called before each exam file that still has to be analyzed. */
+  onExam?: (done: number, total: number, name: string) => void;
+}
+
 export interface CourseInfo {
   id: number;
   name: string;
@@ -200,6 +268,12 @@ export interface ToolContext {
   llm: LLMApi;
   retrieve(opts?: RetrieveOptions): Promise<RetrievedContext>;
   concepts(): Promise<ConceptInfo[]>;
+  /**
+   * The course's past exams, question by question, with what each concept weighs in them.
+   * Null when the course has no sample exam. Exams that were not analyzed yet are analyzed
+   * now (one model call each, saved for next time).
+   */
+  exams(opts?: ExamsOptions): Promise<ExamBlueprint | null>;
   progress(pct: number, message: string): void;
   /** Shared pedagogy + citation rules, prepend to your own system prompt. */
   baseSystemPrompt: string;

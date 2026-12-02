@@ -212,4 +212,13 @@ CREATE TABLE IF NOT EXISTS weeks (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (course_id, n)
 );
+
+-- Each past exam, question by question (docs/rfc-study-plan.md §4). Written once per file.
+CREATE TABLE IF NOT EXISTS exam_analyses (
+  source_id INTEGER PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  inputs_hash TEXT NOT NULL,                        -- the file, its sections and the concept list when it was analyzed
+  data TEXT NOT NULL,                               -- JSON ExamAnalysis
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;

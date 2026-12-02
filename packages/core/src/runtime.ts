@@ -22,6 +22,7 @@ import { baseSystemPrompt, CONCEPTS_HINT } from "./llm/prompts.ts";
 import { DEFAULT_BUDGET_CHARS, retrieve } from "./retrieve.ts";
 import { bktUpdate, BKT_DEFAULTS, guessFor } from "./learner/bkt.ts";
 import { newCardState } from "./learner/srs.ts";
+import { examBlueprint } from "./learner/exams.ts";
 
 export interface RunDeps {
   store: Store;
@@ -84,10 +85,11 @@ export function buildContext(tool: LoadedTool, deps: RunDeps, seen: Set<string>)
   const course = deps.store.course(deps.courseId);
   if (!course) throw new Error("course not found");
   const params = withDefaults(tool, deps.params ?? {});
+  const llm = deps.onOutput ? trackOutput(deps.llm, deps.onOutput) : deps.llm;
   return {
     course: { id: course.id, name: course.name, examDate: course.exam_date, language: getLanguage() },
     params,
-    llm: deps.onOutput ? trackOutput(deps.llm, deps.onOutput) : deps.llm,
+    llm,
     baseSystemPrompt: baseSystemPrompt(getLanguage()),
     today: deps.today ?? new Date().toISOString().slice(0, 10),
     signal: deps.signal,
@@ -95,6 +97,12 @@ export function buildContext(tool: LoadedTool, deps: RunDeps, seen: Set<string>)
     math: deps.math,
     progress: (pct, msg) => deps.onProgress?.(pct, msg),
     concepts: async () => conceptInfos(deps.store, deps.courseId),
+    exams: async (opts = {}) => {
+      const blueprint = await examBlueprint({ store: deps.store, llm }, deps.courseId, opts);
+      // A tool may cite a past question: the exams' sections count as material it has seen.
+      blueprint?.questions.forEach((q) => q.citations.forEach((id) => seen.add(id)));
+      return blueprint;
+    },
     retrieve: async (opts = {}) => {
       const sourceIds = opts.sourceIds ?? sourceParam(params);
       // Reserved params from the lecture assistant (docs/rfc-lecture-assistant.md §5.4): the marked

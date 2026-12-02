@@ -359,6 +359,17 @@ export class Store {
     );
   }
 
+  /* -------- past exams (docs/rfc-study-plan.md) -------- */
+  examAnalysis(sourceId: number): { data: string; inputs_hash: string } | undefined {
+    return this.get("SELECT data, inputs_hash FROM exam_analyses WHERE source_id=?", [sourceId]);
+  }
+  saveExamAnalysis(courseId: number, sourceId: number, data: unknown, inputsHash: string) {
+    this.run(
+      "INSERT INTO exam_analyses(source_id,course_id,inputs_hash,data) VALUES(?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET inputs_hash=excluded.inputs_hash, data=excluded.data, created_at=datetime('now')",
+      [sourceId, courseId, inputsHash, JSON.stringify(data)],
+    );
+  }
+
   /* -------- Moodle links (no secrets: the token stays with TutorAI Local) -------- */
   moodleLink(courseId: number): MoodleLink | undefined {
     return this.get<MoodleLink>("SELECT * FROM moodle_links WHERE course_id=?", [courseId]);

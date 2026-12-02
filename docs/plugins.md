@@ -173,6 +173,7 @@ export default defineTool<"quiz">({
 | `ctx.params` | The field values |
 | `ctx.retrieve(opts)` | `{ text, sections, truncated }`: formatted material with section ids |
 | `ctx.concepts()` | Concepts with `mastery` (0–1), `attempts`, `prerequisites` |
+| `ctx.exams()` | The course's past exams, or `null` when there are none: every question (type, points, concepts, the exam's own section ids) and what each concept weighs in the exams. Each exam file is read by the model once and saved. See [rfc-study-plan.md](rfc-study-plan.md) §4 |
 | `ctx.llm.object(schema, opts)` | Structured output from a Zod schema |
 | `ctx.llm.text(opts)` / `ctx.llm.stream(opts, onDelta)` | Free text / streaming |
 | `ctx.progress(pct, msg)` | Updates the progress bar |

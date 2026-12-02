@@ -213,6 +213,38 @@ export const RecordingMatch = z.object({
 });
 export type RecordingMatch = z.infer<typeof RecordingMatch>;
 
+export const EXAM_QUESTION_TYPES = ["mcq", "short", "open", "computation", "proof", "case", "essay", "other"] as const;
+export type ExamQuestionType = (typeof EXAM_QUESTION_TYPES)[number];
+export const EXAM_SKILLS = ["recall", "understand", "apply", "analyze", "prove"] as const;
+export type ExamSkill = (typeof EXAM_SKILLS)[number];
+
+/**
+ * One past exam, question by question (docs/rfc-study-plan.md §4). Not a tool output: the app
+ * analyzes each sample-exam file once and stores the result; tools read it through `ctx.exams()`.
+ */
+export const ExamAnalysis = z.object({
+  exam_label: z.string().describe('Which exam this is, as written in it or in the file name, e.g. "2025, term A". "" if unknown'),
+  duration_minutes: z.number().int().describe("-1 if not stated"),
+  total_points: z.number().describe("-1 if not stated"),
+  materials_allowed: z.string().describe('e.g. "closed book", "statute book only". "" if not stated'),
+  structure_notes: z.string().describe("One or two sentences: how the exam is built (parts, a choice between questions, what graders ask for)"),
+  questions: z
+    .array(
+      z.object({
+        ref: z.string().describe('Short label as in the exam, e.g. "Q1", "Q2a"'),
+        type: z.enum(EXAM_QUESTION_TYPES),
+        points: z.number().describe("-1 if not stated"),
+        concepts: z.array(z.string()).describe("Exact names from the course concept list that the question tests, most central first. [] if none fits"),
+        skill: z.enum(EXAM_SKILLS),
+        difficulty: z.number().int().describe("1 easy, 2 medium, 3 hard"),
+        gist: z.string().describe("One sentence: what the question asks, without solving it"),
+        citations: Citations,
+      }),
+    )
+    .describe("Every question or sub-question that is graded separately, in exam order"),
+});
+export type ExamAnalysis = z.infer<typeof ExamAnalysis>;
+
 export const ARTIFACT_SCHEMAS = {
   markdown_doc: MarkdownDoc,
   solution_check: SolutionCheck,

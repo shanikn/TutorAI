@@ -1,6 +1,6 @@
 {
   "name": "@tutorai/local",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "type": "module",
   "private": true,
   "license": "Apache-2.0",

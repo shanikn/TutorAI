@@ -6,6 +6,7 @@ import { useEngine } from "../engine.ts";
 import { go, href } from "../router.ts";
 import { Alert, Button, Card, Empty, Panel, ProgressBar, Spinner, errorMessage } from "../ui/components.tsx";
 import { daysUntil } from "./Home.tsx";
+import { isRemovedPlanFormat } from "../platform/outputs.ts";
 import { masteryLabel } from "../ui/mastery.tsx";
 import { t } from "../i18n.tsx";
 
@@ -14,7 +15,7 @@ export function ProgressView({ courseId }: { courseId: number }) {
   const course = engine.store.course(courseId)!;
   const concepts = conceptInfos(engine.store, courseId).sort((a, b) => a.mastery - b.mastery);
   const attempts = engine.store.attempts(courseId);
-  const plan = engine.store.artifacts(courseId).find((a) => a.type === "study_plan");
+  const plan = engine.store.artifacts(courseId).find((a) => a.type === "study_plan" && !isRemovedPlanFormat(a.data));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);

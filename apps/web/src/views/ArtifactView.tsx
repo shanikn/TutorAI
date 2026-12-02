@@ -13,6 +13,7 @@ import { CitationChips } from "../ui/Citations.tsx";
 import { MermaidView, WidgetFrame } from "../ui/Visuals.tsx";
 import { ToolTile } from "../ui/toolIcons.tsx";
 import { QuizPlayer } from "./players/QuizPlayer.tsx";
+import { isRemovedPlanFormat } from "../platform/outputs.ts";
 import { ArrowBack, fmtDate, locale, t } from "../i18n.tsx";
 import { ExamPlayer } from "./players/ExamPlayer.tsx";
 
@@ -229,6 +230,15 @@ const activityLabel = (a: "learn" | "practice" | "review") =>
 
 function PlanView({ plan, courseId }: { plan: StudyPlan; courseId: number }) {
   const today = new Date().toISOString().slice(0, 10);
+  if (isRemovedPlanFormat(plan))
+    return (
+      <p className="text-slate-600">
+        {t("התוכנית הזו נוצרה בגרסה קודמת, בפורמט שכבר לא נתמך. אפשר למחוק אותה וליצור תוכנית חדשה.", "This plan was made by an earlier version, in a format that is no longer supported. You can delete it and create a new one.")}{" "}
+        <a className="font-medium text-brand-700 hover:underline" href={href.course(courseId, "studio", "study-plan")}>
+          {t("ליצירת תוכנית חדשה", "Create a new plan")}
+        </a>
+      </p>
+    );
   return (
     <div className="space-y-3">
       <p className="text-slate-600">

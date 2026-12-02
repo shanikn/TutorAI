@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { InputSpec, LoadedTool, ToolManifest } from "@tutorai/sdk";
 import { useEngine } from "../engine.ts";
 import { go, href } from "../router.ts";
-import { Camera, ScanLine, Search, Sparkles, X } from "lucide-react";
-import { ArrowBack, ChevronForward, t, toolText } from "../i18n.tsx";
+import { Camera, FolderOpen, ScanLine, Search, Sparkles, X } from "lucide-react";
+import { ArrowBack, ChevronForward, fmtDate, fmtTime, t, toolText } from "../i18n.tsx";
 import { Alert, Badge, Button, Card, Field, errorMessage, inputClass } from "../ui/components.tsx";
 import { ToolOrb, ToolTile } from "../ui/toolIcons.tsx";
 import { LongTask } from "../ui/LongTask.tsx";
 import { Select } from "../ui/Select.tsx";
 import { expectedChars, expectedSeconds, recordRun } from "../platform/timing.ts";
+import { outputAbout, toolOutputs } from "../platform/outputs.ts";
 
 const packLabel = (p: string): string =>
   ({
@@ -33,6 +34,8 @@ export function Studio({ courseId, preselect }: { courseId: number; preselect?: 
   const [q, setQ] = useState("");
   const [pack, setPack] = useState("all");
   const hasMaterial = engine.store.sources(courseId).some((s) => s.status === "ready");
+  const saved = engine.store.artifacts(courseId);
+  const savedOf = (id: string) => toolOutputs(saved, id).length;
 
   if (tool) return <ToolRunner key={tool.manifest.id + JSON.stringify(preset)} courseId={courseId} tool={tool} preset={preset} onBack={() => go(href.course(courseId, "studio"))} />;
 
@@ -68,6 +71,11 @@ export function Studio({ courseId, preselect }: { courseId: number; preselect?: 
               {p === "all" ? t("כל הכלים", "All tools") : packChip(p)}
             </button>
           ))}
+          {saved.length > 0 && (
+            <a href={href.course(courseId, "artifacts")} data-testid="all-outputs-link" className="ms-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-ink-2 hover:bg-hover">
+              <FolderOpen size={14} /> {t(`כל התוצרים שנשמרו (${saved.length})`, `All saved outputs (${saved.length})`)}
+            </a>
+          )}
         </div>
       </div>
       {packs
@@ -94,6 +102,12 @@ export function Studio({ courseId, preselect }: { courseId: number; preselect?: 
                         {x.manifest.kind === "declarative" && <Badge>{t("ללא קוד", "No code")}</Badge>}
                       </span>
                       <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{toolText(x.manifest).description}</span>
+                      {savedOf(x.manifest.id) > 0 && (
+                        <span className="mt-1 flex items-center gap-1 text-[12px] font-medium text-brand-700" data-testid="tool-saved-count">
+                          <FolderOpen size={12} />
+                          {t(savedOf(x.manifest.id) === 1 ? "תוצר שמור אחד" : `${savedOf(x.manifest.id)} תוצרים שמורים`, savedOf(x.manifest.id) === 1 ? "1 saved output" : `${savedOf(x.manifest.id)} saved outputs`)}
+                        </span>
+                      )}
                     </span>
                   </a>
                 ))}
@@ -217,7 +231,61 @@ function ToolRunner({ courseId, tool, preset, onBack }: { courseId: number; tool
           </Button>
         )}
       </Card>
+      <ToolOutputs courseId={courseId} tool={tool} />
     </div>
+  );
+}
+
+/** How many of a tool's saved outputs are listed before "show all". */
+const OUTPUTS_SHOWN = 5;
+
+/** The outputs this tool already made in the course, newest first, so they can be opened again. */
+function ToolOutputs({ courseId, tool }: { courseId: number; tool: LoadedTool }) {
+  const engine = useEngine();
+  const [all, setAll] = useState(false);
+  const items = toolOutputs(engine.store.artifacts(courseId), tool.manifest.id);
+  if (!items.length) return null;
+  const shown = all ? items : items.slice(0, OUTPUTS_SHOWN);
+  return (
+    <section aria-labelledby="tool-outputs-title" data-testid="tool-outputs">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 id="tool-outputs-title" className="flex items-center gap-1.5 text-[13px] font-medium text-muted">
+          <FolderOpen size={14} /> {t(`תוצרים שמורים של הכלי הזה (${items.length})`, `Saved outputs of this tool (${items.length})`)}
+        </h3>
+        <a className="ms-auto text-[13px] text-muted underline hover:text-ink" href={href.course(courseId, "artifacts")}>
+          {t("כל תוצרי הקורס", "All outputs of the course")}
+        </a>
+      </div>
+      <Card className="divide-y divide-slate-100">
+        {shown.map((a) => {
+          const about = outputAbout(a.params);
+          const made = new Date(a.created_at + "Z");
+          return (
+            <a key={a.id} href={href.course(courseId, "artifacts", a.id)} data-testid="tool-output" className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium" dir="auto">
+                  {a.title}
+                </span>
+                {about && (
+                  <span className="block truncate text-[12.5px] text-muted" dir="auto">
+                    {about}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-xs text-slate-400">
+                {fmtDate(made)} · {fmtTime(made)}
+              </span>
+              <ChevronForward size={15} className="shrink-0 text-muted" />
+            </a>
+          );
+        })}
+      </Card>
+      {items.length > OUTPUTS_SHOWN && (
+        <button type="button" onClick={() => setAll(!all)} className="mt-2 text-[13px] font-medium text-brand-700 hover:underline">
+          {all ? t("הצגת פחות", "Show fewer") : t(`הצגת כל ${items.length} התוצרים`, `Show all ${items.length} outputs`)}
+        </button>
+      )}
+    </section>
   );
 }
 

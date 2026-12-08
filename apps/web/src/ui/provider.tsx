@@ -9,6 +9,7 @@ import { dismissNew, errorKindOf, linkNewCourse, refreshCourse, shouldRefresh } 
 import { dismissNewPiazza, linkNewPiazzaCourse, piazzaErrorKindOf, refreshPiazzaCourse, shouldRefreshPiazza } from "../piazza/sync.ts";
 import { moodleApi, moodleAvailable } from "../platform/moodle.ts";
 import { piazzaApi, piazzaAvailable } from "../platform/piazza.ts";
+import { suggestCourse } from "../piazza/match.ts";
 import { liveConnection, MoodleConnect, moodleProblem, useMoodleStatus } from "./Moodle.tsx";
 import { PiazzaConnect, piazzaProblem, usePiazzaStatus } from "./Piazza.tsx";
 
@@ -67,6 +68,11 @@ export interface SourceProvider {
   progress(engine: Engine, courseId: number): Map<number, number> | undefined;
   import(engine: Engine, courseId: number, rowIds: number[], kinds: Map<number, Source["kind"]>): Promise<ProviderOutcome | null>;
   dismissNew(store: Store, courseId: number): void;
+  /**
+   * When importing, the TutorAI courses a remote course may be added to instead of a new one, and the
+   * suggested one (null: none). Only for sources that offer it; `taken` are courses already chosen.
+   */
+  existingTargets?(store: Store, course: RemoteCourseItem, taken: Set<number>): { options: { id: number; name: string }[]; suggested: number | null };
   extras: { recordings: boolean; deadlines: boolean; otherSites: boolean };
 }
 
@@ -134,6 +140,12 @@ export const piazzaProvider: SourceProvider = {
   progress: (engine, courseId) => engine.piazzaImports.get(courseId),
   import: (engine, courseId, rowIds, kinds) => engine.importFromPiazza(courseId, rowIds, kinds),
   dismissNew: dismissNewPiazza,
+  existingTargets(store, c, taken) {
+    // A TutorAI course can hold one Piazza course (and a Moodle course besides).
+    const free = store.courses().filter((x) => !store.piazzaLink(x.id) && !taken.has(x.id));
+    const candidates = free.map((x) => ({ id: x.id, name: x.name, otherNames: [store.moodleLink(x.id)?.remote_name ?? ""].filter(Boolean) }));
+    return { options: free.map((x) => ({ id: x.id, name: x.name })), suggested: suggestCourse(c.raw as PiazzaCourse, candidates) };
+  },
   extras: { recordings: false, deadlines: false, otherSites: false },
 };
 

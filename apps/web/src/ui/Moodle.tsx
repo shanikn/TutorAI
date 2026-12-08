@@ -407,6 +407,14 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
   const p = providers[provider];
   const [courses, setCourses] = useState<RemoteCourseItem[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  /** Where each ticked course goes: an existing TutorAI course, or a new one (sources with existingTargets). */
+  const [targets, setTargets] = useState<Map<string, number | "new">>(new Map());
+  const joinExisting = !linkCourseId && !!p.existingTargets;
+  /** Existing courses chosen for the other ticked courses. */
+  const chosenTargets = [...picked].map((k) => targets.get(k)).filter((v): v is number => typeof v === "number");
+  /** Two ticked courses can't both go into the same existing course. */
+  const clash = joinExisting && new Set(chosenTargets).size !== chosenTargets.length;
+  const takenBy = (id: string) => new Set([...targets].filter(([k, v]) => k !== id && picked.has(k) && v !== "new").map(([, v]) => v as number));
   const [problem, setProblem] = useState<string | null>(null);
   const [needSignIn, setNeedSignIn] = useState(false);
 
@@ -414,6 +422,7 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
     if (!open || !site) return;
     setCourses(null);
     setPicked(new Set());
+    setTargets(new Map());
     setProblem(null);
     setNeedSignIn(false);
     void p.courses(site).then(setCourses, (e) => {
@@ -423,22 +432,35 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
     });
   }, [open, site, p]);
 
-  const toggle = (id: string) =>
-    setPicked((p) => {
-      const n = new Set(linkCourseId ? [] : p);
-      if (p.has(id)) n.delete(id);
+  const toggle = (id: string) => {
+    // Ticking a course suggests the existing TutorAI course it probably is; the student can change it.
+    const c = courses?.find((x) => x.id === id);
+    if (joinExisting && c && !picked.has(id) && !targets.has(id)) {
+      const { suggested } = p.existingTargets!(engine.store, c, takenBy(id));
+      setTargets((t) => new Map(t).set(id, suggested ?? "new"));
+    }
+    setPicked((old) => {
+      const n = new Set(linkCourseId ? [] : old);
+      if (old.has(id)) n.delete(id);
       else n.add(id);
       return n;
     });
+  };
 
   const confirm = () => {
     const chosen = (courses ?? []).filter((c) => picked.has(c.id));
-    if (!chosen.length) return;
+    if (!chosen.length || clash) return;
     let first: number;
     if (linkCourseId) {
       p.linkExisting(engine.store, linkCourseId, site, chosen[0]);
       first = linkCourseId;
-    } else first = chosen.map((c) => p.linkNew(engine.store, site, c))[0];
+    } else
+      first = chosen.map((c) => {
+        const target = joinExisting ? targets.get(c.id) : undefined;
+        if (typeof target !== "number") return p.linkNew(engine.store, site, c);
+        p.linkExisting(engine.store, target, site, c);
+        return target;
+      })[0];
     onClose();
     go(href.course(first, "materials"));
   };
@@ -474,11 +496,34 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
                       </span>
                       {linked && <Badge color="green">{t("כבר מקושר", "Already linked")}</Badge>}
                     </label>
+                    {joinExisting && picked.has(c.id) && (() => {
+                      const { options } = p.existingTargets!(engine.store, c, takenBy(c.id));
+                      if (!options.length) return null;
+                      const value = targets.get(c.id) ?? "new";
+                      return (
+                        <div className="mb-1 ms-9 flex items-center gap-2 text-[13px] text-ink-2">
+                          <span className="shrink-0">{t("להוסיף אל:", "Add to:")}</span>
+                          <div className="min-w-0 flex-1">
+                            <Select
+                              size="sm"
+                              aria-label={t(`לאן להוסיף את ${c.name}`, `Where to add ${c.name}`)}
+                              value={String(value)}
+                              onChange={(v) => setTargets((m) => new Map(m).set(c.id, v === "new" ? "new" : Number(v)))}
+                              options={[
+                                ...options.map((o) => ({ value: String(o.id), label: t(`הקורס הקיים "${o.name}"`, `Existing course "${o.name}"`) })),
+                                { value: "new", label: t("קורס חדש", "New course") },
+                              ]}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </li>
                 );
               })}
             </ul>
-            <Button className="w-full" onClick={confirm} disabled={picked.size === 0}>
+            {clash && <Alert kind="warn">{t("שני קורסים נבחרו להוספה לאותו קורס קיים. בחרו לאחד מהם קורס אחר או קורס חדש.", "Two courses are set to go into the same existing course. Pick another course or a new one for one of them.")}</Alert>}
+            <Button className="w-full" onClick={confirm} disabled={picked.size === 0 || clash}>
               {linkCourseId ? t("קישור", "Link") : t(picked.size === 1 ? "ייבוא קורס אחד" : `ייבוא ${picked.size} קורסים`, `Import ${picked.size} ${picked.size === 1 ? "course" : "courses"}`)}
             </Button>
             {!linkCourseId && <p className="text-xs text-muted">{t("בשלב הבא תבחרו אילו קבצים לייבא מכל קורס.", "Next you choose which files to import from each course.")}</p>}

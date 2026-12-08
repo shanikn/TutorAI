@@ -104,6 +104,13 @@ export function MoodleStrip({ courseId, provider = "moodle" }: { courseId: numbe
     }
   };
 
+  // A link made while this tab is open (perhaps right after signing in): ask again whether its site is connected.
+  const linkKey = link ? `${link.site ?? ""}|${link.remote_name}` : "";
+  useEffect(() => {
+    if (linkKey) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkKey]);
+
   // Look at Moodle when the tab opens, if the last look is older than six hours. Never downloads.
   useEffect(() => {
     if (link && connected && p.shouldRefresh(link)) void check(true);

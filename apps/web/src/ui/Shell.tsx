@@ -236,6 +236,14 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
               </NavItem>
             )}
           />
+          <MoodleHomeButton
+            provider="piazza"
+            trigger={(open) => (
+              <NavItem icon={<GraduationCap size={16} />} onClick={open}>
+                {t("ייבוא קורס מ-Piazza", "Import a course from Piazza")}
+              </NavItem>
+            )}
+          />
         </div>
 
         {courseId ? (

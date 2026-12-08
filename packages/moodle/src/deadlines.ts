@@ -9,8 +9,11 @@ import { z } from "zod";
 const DAY = 86_400;
 /** How far back the timeline is read, and how long an assignment without a cutoff counts as late. */
 export const LATE_WINDOW_SECONDS = 14 * DAY;
-/** How far ahead the timeline is read. */
-export const AHEAD_SECONDS = 120 * DAY;
+/**
+ * How far ahead the timeline is read: six calendar months at most, so the home card's longest
+ * window ("6 months", as in Moodle's own filter) is filtered on the page without another call.
+ */
+export const AHEAD_SECONDS = 184 * DAY;
 /** Timeline pages per check (50 events each). */
 export const MAX_TIMELINE_PAGES = 4;
 /** Submission-status calls per check, soonest first. */

@@ -85,7 +85,7 @@ Moodle's submission statuses map as follows: `submitted` → `submitted`; `draft
 
 `GET /api/moodle/deadlines?site=&fresh=` returns `{ items: MoodleDeadline[], checkedAt }` for the site's courses:
 
-1. **Timeline:** `core_calendar_get_action_events_by_timesort` from 14 days back to 120 days ahead, 50 per page, following `aftereventid`, with at most 4 pages.
+1. **Timeline:** `core_calendar_get_action_events_by_timesort` from 14 days back to 184 days ahead (six months, the home card's longest window), 50 per page, following `aftereventid`, with at most 4 pages.
 2. **Assignments:** `mod_assign_get_assignments` for the linked courses, in one call (F3).
 3. **Status:** `mod_assign_get_submission_status` for each assignment that may still be open (D3 without the status), at most 30 per check, soonest first. A failed status call leaves that row's status as it was and does not fail the check.
 4. **Join:** timeline items of type `assign` are matched to the assignment list by the course module in their address (F7). Other timeline items become rows with `status = none`.
@@ -96,8 +96,9 @@ Moodle's submission statuses map as follows: `submitted` → `submitted`; `draft
 
 - **Home, "Coming up in Moodle" / "בקרוב ב-Moodle":**
   - shown only when Moodle is connected;
-  - the open items for the next 14 days plus anything late, at most 6, then "All deadlines";
-  - empty state: "Nothing due in the next two weeks."
+  - a window the student picks, like Moodle's own filter: "Overdue" (only what is late) or the next 7 days / 30 days / 3 months / 6 months plus anything late. Default 7 days; the choice is remembered on this device (`localStorage`), not in `tutorai.db`. The window only filters the saved rows: changing it does not call Moodle;
+  - at most 6, then "Show all";
+  - empty state names the window, e.g. "Nothing due in the next 7 days." or "Nothing overdue."
   - a line with the time of the last check, and an "Update" button.
 - **Course page, "Assignments" / "מטלות":**
   - open items, then upcoming items not yet open ("Opens on …"), then a folded "Submitted and closed".

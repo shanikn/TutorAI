@@ -10,7 +10,7 @@ Many students asked to download their course's lecture recordings to watch offli
 - **Organized by lecture.** Videos are saved per course in `courses/<id>/recordings/`, numbered in date order: `03 · 2027-03-14 · Dynamic programming.mp4`.
 - **No duplicates.** When the same lecture appears twice (a Hebrew and an English version, or a copy in two folders), the list shows it **once**, and only the version in the language the student chose is downloaded.
 - **Video and audio.** We use Panopto's own "Download" file when it offers one; otherwise the complete MP4 file the Panopto player itself is given for the recording (§6). Audio-only is an MP3/M4A file when Panopto has one, else the same MP4 saved for listening.
-- **For the student's own offline viewing.** Off by default (`TUTORAI_PANOPTO_VIDEO=on`), only on the student's click, after they confirm it is for their own use. The files stay on their computer.
+- **For the student's own offline viewing.** On by default (`TUTORAI_PANOPTO_VIDEO=off` turns it off), only on the student's click, after they confirm it is for their own use. The files stay on their computer.
 
 This reverses decision D2 of rfc-panopto.md ("transcripts only") for video and audio (§10, Q1).
 

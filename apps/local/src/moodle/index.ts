@@ -66,10 +66,10 @@ const FILE_ERROR_MAX_BYTES = 64 * 1024;
 /** Panopto transcripts: on unless TUTORAI_PANOPTO=off (docs/rfc-panopto.md D7). */
 export const panoptoEnabled = () => process.env.TUTORAI_PANOPTO !== "off";
 /**
- * Lecture videos for offline viewing: off unless TUTORAI_PANOPTO_VIDEO=on (docs/rfc-panopto-video.md).
- * A local experiment: the video stays in the student's data folder, for their own viewing.
+ * Lecture video and audio for offline viewing: on unless TUTORAI_PANOPTO_VIDEO=off (docs/rfc-panopto-video.md).
+ * The file stays in the student's data folder, for their own viewing.
  */
-export const panoptoVideoEnabled = () => panoptoEnabled() && process.env.TUTORAI_PANOPTO_VIDEO === "on";
+export const panoptoVideoEnabled = () => panoptoEnabled() && process.env.TUTORAI_PANOPTO_VIDEO !== "off";
 const MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024;
 
 export const moodleTestMode = () => process.env.TUTORAI_TEST === "1" && process.env.TUTORAI_MOODLE_ALLOW_LOCAL === "1";

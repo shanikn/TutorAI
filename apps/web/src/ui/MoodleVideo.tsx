@@ -10,8 +10,8 @@ import { Button, ProgressBar } from "./components.tsx";
 import { moodleProblem } from "./Moodle.tsx";
 
 /**
- * Download a lecture's video for offline viewing (local experiment, docs/rfc-panopto-video.md). Shown
- * only when TutorAI Local runs with TUTORAI_PANOPTO_VIDEO=on. The first download asks the student to
+ * Download a lecture's video for offline viewing (docs/rfc-panopto-video.md). Shown
+ * when TutorAI Local runs with Panopto video on (TUTORAI_PANOPTO_VIDEO=off turns it off). The first download asks the student to
  * confirm that the copy is for their own viewing and stays on their computer.
  */
 

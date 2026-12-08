@@ -7,7 +7,7 @@ Status: **accepted; implemented for Reichman University** · Owner: core maintai
 Most courses keep their lecture recordings in Panopto, and Panopto makes an automatic transcript of each one. With this change, a student who has connected Moodle sees the course's recordings next to its files and can import their transcripts as study material. The tutor, the lecture pages, summaries and quizzes then use what was said in class, with citations to the time in the lecture.
 
 - **No new sign-in.** TutorAI Local opens Panopto the way Moodle does: through the course's Panopto activity (an LTI launch), using the Moodle connection the student already has.
-- **Only transcripts.** It reads the list of recordings and their caption files. It never downloads video or audio, and never changes anything in Panopto or Moodle.
+- **Transcripts.** It reads the list of recordings and their caption files, and never changes anything in Panopto or Moodle. Downloading a recording's video or audio for offline viewing is a separate feature, off by default: [rfc-panopto-video.md](rfc-panopto-video.md).
 - **Same rules as Moodle files.** The Panopto session stays in the memory of TutorAI Local and never reaches the browser or `tutorai.db`. Transcripts are saved only in the student's data folder.
 - **Still true after this change:** no TutorAI server on the internet, no telemetry, course material only on the student's computer.
 
@@ -43,7 +43,7 @@ Not checked yet (§13): institutions on LTI 1.3, self-hosted Panopto, how long t
 | # | Decision | Why |
 |---|---|---|
 | D1 | Reach Panopto through Moodle's LTI launch, using the existing Moodle token. | The student signs in once, as they already do. There is nothing to configure per institution, and it is the same path the Moodle app takes (P1, P3). |
-| D2 | Transcripts only: never video, audio or slides. | The transcript is what the study tools need. It is small (tens of KB), and downloading video would be heavy and a bigger copyright step. |
+| D2 | This feature imports transcripts only, not video, audio or slides. **Superseded for video and audio** by [rfc-panopto-video.md](rfc-panopto-video.md), which adds them as a separate download (not study material), behind `TUTORAI_PANOPTO_VIDEO=on`. | The transcript is what the study tools need. It is small (tens of KB); video is heavy and a bigger copyright step, so it has its own RFC and flag. |
 | D3 | A transcript becomes a Markdown source, with a timestamp heading every two minutes and a link to the recording at the top. | It fits the existing ingestion (`md` is a supported kind). Citations point to a time the student can jump to. |
 | D4 | Recordings live in the existing `moodle_files` table, with key `panopto:<DeliveryID>`. There is no schema change. | New, imported, skipped and failed already mean the right thing, and "N new files" already counts them (§7). |
 | D5 | The Panopto session exists only in the server's memory, per site. It is dropped after 30 minutes without use, on disconnect and on exit. | Same custody rule as the Moodle token. A new launch is cheap. |
@@ -134,7 +134,7 @@ Added to the "Moodle connection" section of `SECURITY.md`:
 
 - **Session custody.** Panopto cookies and the signed launch parameters exist only in TutorAI Local's memory. They are never written to disk, `tutorai.db`, the data folder or logs, and never sent to the browser.
 - **Hosts.** TutorAI Local contacts Panopto only after the student opened a course's recordings, only on a host from §5, and only through `apps/local/src/moodle/panopto.ts`. `AGENTS.md`'s list of outside services gains: "the Panopto site that the student's Moodle links to".
-- **Read-only.** Only the requests of §5. No viewing, editing, notes or uploads. Video and audio are never downloaded.
+- **Read-only.** Only the requests of §5. No viewing, editing, notes or uploads. Video and audio are downloaded only by the separate feature in [rfc-panopto-video.md](rfc-panopto-video.md).
 - **Logs** record the kind, the host and the step. They never record cookies, parameters, recording names or text. `redact()` gains `oauth_signature` and `.ASPXAUTH`.
 - **Lecturers' material.** A transcript is course material, like a slide deck. It stays on the student's computer, is treated as data in prompts, and is never used in tests or fixtures.
 

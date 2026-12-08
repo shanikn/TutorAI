@@ -1,6 +1,6 @@
-# RFC: Download lecture videos from Panopto for offline viewing
+# RFC: Download lecture video and audio from Panopto for offline viewing
 
-Status: **draft; probe of 2026-12-08 found downloads turned off at Reichman (§3.1)** · Owner: core maintainers · Scope: `packages/moodle/src/panopto.ts`, `apps/local/src/moodle/{panopto,index}.ts`, `packages/local-api`, `apps/web/src/ui/Moodle*.tsx`, `SECURITY.md` · Builds on: [rfc-panopto.md](rfc-panopto.md), [rfc-moodle.md](rfc-moodle.md)
+Status: **draft; revised 2026-12-08: video and audio allowed for the student's own offline viewing (§8, Q1)** · Owner: core maintainers · Scope: `packages/moodle/src/panopto.ts`, `apps/local/src/moodle/{panopto,index}.ts`, `packages/local-api`, `apps/web/src/ui/Moodle*.tsx`, `SECURITY.md` · Builds on: [rfc-panopto.md](rfc-panopto.md), [rfc-moodle.md](rfc-moodle.md)
 
 ## 1. Summary
 
@@ -9,9 +9,10 @@ Many students asked to download their course's lecture recordings to watch offli
 - **Same path as transcripts.** The same LTI launch through Moodle, the same in-memory Panopto session, the same file (`apps/local/src/moodle/panopto.ts`) as the only code that contacts Panopto. No new sign-in.
 - **Organized by lecture.** Videos are saved per course in `courses/<id>/recordings/`, numbered in date order: `03 · 2027-03-14 · Dynamic programming.mp4`.
 - **No duplicates.** When the same lecture appears twice (a Hebrew and an English version, or a copy in two folders), the list shows it **once**, and only the version in the language the student chose is downloaded.
-- **Only what Panopto itself offers to download.** We use Panopto's own "Download" file (the podcast MP4), and only for recordings where the lecturer allowed downloads. We do not stitch streams together or get around a lecturer's setting (D2).
+- **Video and audio.** We use Panopto's own "Download" file when it offers one; otherwise the complete MP4 file the Panopto player itself is given for the recording (§6). Audio-only is an MP3/M4A file when Panopto has one, else the same MP4 saved for listening.
+- **For the student's own offline viewing.** Off by default (`TUTORAI_PANOPTO_VIDEO=on`), only on the student's click, after they confirm it is for their own use. The files stay on their computer.
 
-This reverses decision D2 of rfc-panopto.md ("transcripts only: never video") for videos the lecturer allowed to be downloaded. That reversal is the main thing a maintainer has to sign off on (§10).
+This reverses decision D2 of rfc-panopto.md ("transcripts only") for video and audio (§10, Q1).
 
 ## 2. What exists today (what this builds on)
 
@@ -53,7 +54,7 @@ A throwaway script (not committed) used the project's own `MoodleClient` and `Pa
 | V5 ✅ | Each recording has **one** language (`AvailableLanguages` has one entry); Panopto has no Hebrew/English tracks in one session. The "same lecture in Hebrew and English" is a **different section of the course, recorded separately**, usually in the same week: e.g. "Lecture (ENG)" Monday 08:45 and "Lecture (HEB)" Monday 13:30, each about 140 min; or four recitation groups on Tuesday at 08:30, 10:15, 11:30 and 13:15. Names repeat each week ("Advanced Programming (International, Tuesday)", "Computational Models - Sunday 14:45-17:15, Hebrew"). There are also many 0–5 minute false starts. |
 | V6, V7 | Not checked (nothing to download). |
 
-**What this means.** At Reichman, students can't download recordings: the institution or the lecturers turned it off. The only way to get the video would be to rebuild it from the player's stream (`Delivery.Streams`), which is exactly getting around that setting. Under §8 and Q3 we don't do that. **Video download is dropped for Reichman** unless the institution enables downloads. What remains useful is §4: one row per class meeting, for transcripts.
+**What this means.** At Reichman, students can't download recordings: the institution or the lecturers turned it off. The only way to get the video would be to rebuild it from the player's stream (`Delivery.Streams`), which is exactly getting around that setting. **Revised decision (2026-12-08, Q1):** for the student's own offline viewing we take that complete file the player is given (an MP4 in `PodcastStreams` or `Streams`, served from `*.cloudfront.net`), behind the flag, with the student's confirmation. §4 (one row per class meeting) stays useful for transcripts too.
 
 ## 4. One lecture, one file: finding duplicates
 
@@ -100,7 +101,7 @@ In `Panopto` (the only file that contacts Panopto), a new method:
 video(folder, deliveryId, signal): Promise<Response>  // the open response, body not read
 ```
 
-1. `GET /Panopto/Podcast/Download/<DeliveryID>.mp4?mediaTargetType=videoPodcast`, with the folder's cookies.
+1. The address from `DeliveryInfo` (V1): `DownloadUrl` when Panopto offers one; else the first MP4 in `PodcastStreams`, then `Streams` (`videoUrlOf()`). For audio, an audio-only podcast stream when there is one, else the same MP4. Cookies only to the Panopto host.
 2. Redirects are followed by hand, at most 4. Each hop must pass `allowedPanoptoUrl`, **or**, if V3 shows a CDN, be HTTPS to a host on a short `VIDEO_CDN_SUFFIXES` list. Cookies are **never** sent to a CDN host: its address is signed and needs none.
 3. The answer must be `200` (or `206`) with `content-type: video/mp4`. An HTML page means the session ended (reopen once, as for captions). 403 or 404 → `not_downloadable`.
 4. The body is not read into memory: it goes straight to `DataFolder.importStream()` with `maxBytes: 4 GB` and `onProgress`, as Moodle files do.
@@ -113,7 +114,7 @@ In `moodle/index.ts`, `downloadVideo()` (beside `downloadTranscript()`):
 - **One video at a time per server** (a separate queue from transcripts and files), so that a video doesn't hold up the rest of the import or flood the institution's Panopto.
 - Resume: if V6 shows `Range` works, a cancelled or broken download keeps its `.part` and continues from where it stopped. Otherwise it starts over. (This is the one change to `DataFolder`: append to an existing part. It can wait for a second version.)
 
-New error kinds in `MoodleErrorKind`: `not_downloadable` ("The lecturer didn't allow downloading this recording") and `no_space` ("Not enough room on the disk").
+New error kinds in `MoodleErrorKind`: `not_downloadable` ("Panopto has no complete file for this recording") and `no_space` ("Not enough room on the disk").
 
 ## 7. Screens
 
@@ -128,7 +129,8 @@ New error kinds in `MoodleErrorKind`: `not_downloadable` ("The lecturer didn't a
 ## 8. Security and privacy (additions to SECURITY.md)
 
 - **Still read-only**, and still only through `apps/local/src/moodle/panopto.ts`. The one new outside host (a CDN, if V3 shows one) is reached only by a redirect from Panopto, with no cookies.
-- **Only what the lecturer allowed.** We download only the file that Panopto's own Download button gives. No HLS/DASH stream stitching, no `ffmpeg`, no reading the player's stream list to rebuild a file. A recording the lecturer didn't open for download stays a link to Panopto.
+- **Where the file comes from.** Panopto's own download address when it offers one; otherwise one complete MP4 (or audio file) from the recording's stream list. Rebuilding a file from HLS/DASH segments, or adding a binary such as `ffmpeg`, is not part of this version and needs its own decision. Nothing behind DRM is touched.
+- **For personal use, on the student's click.** The student confirms once that the file is for their own offline viewing; it is never shared, uploaded or used by TutorAI's tools.
 - **Videos stay on the student's computer**, in the data folder, never in `tutorai.db`, never sent anywhere. They are not used in tests or fixtures; the E2E mock serves a few bytes of fake MP4.
 - **Logs** record the step, the host and the size, never names, addresses (signed CDN addresses are secrets) or cookies. `redact()` gains the CDN signature parameters (`Signature`, `Policy`, `Key-Pair-Id`).
 - **No background downloads.** A download starts only from the student's click.
@@ -144,9 +146,9 @@ New error kinds in `MoodleErrorKind`: `not_downloadable` ("The lecturer didn't a
 
 | # | Question | Proposal |
 |---|---|---|
-| Q1 | Reverse D2 of rfc-panopto.md for videos? | Yes, but only for recordings where Panopto offers the download (§8). |
-| Q2 | Panopto's terms and Reichman's policy (already open in rfc-panopto §13), now for video. | Read them before building. Ask Reichman's Panopto administrator. The feature behind `TUTORAI_PANOPTO_VIDEO=on`, off by default, until then. |
-| Q3 | If V4 shows that most recordings don't allow download. | Ship only the lecture grouping (§4) for transcripts, and drop video. Don't look for other ways to get the file. |
+| Q1 | Reverse D2 of rfc-panopto.md for video and audio? | **Decided (2026-12-08): yes**, for the student's own offline viewing, from Panopto's download file or the complete file the player is given (§6, §8). |
+| Q2 | Panopto's terms and Reichman's policy (already open in rfc-panopto §13), now for video. | **Checked by the maintainer (2026-12-08):** the terms allow personal use without redistribution. TutorAI runs locally and each student downloads only for themselves, so this fits. |
+| Q3 | V4 showed that no sampled recording at Reichman offers Panopto's download. | Superseded by Q1: use the player's complete file. Q2 is settled: personal use without redistribution. |
 | Q4 | Default lecture language per course. | The interface language, remembered per course in `tutorai.db` (one new column on the course link; no new table). |
 
 | Risk | Plan |

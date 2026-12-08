@@ -283,20 +283,26 @@ export class Engine {
 
   /** Courses with a Moodle import running, and how far each file has got (0 to 1). Survives a tab switch. */
   moodleImports = new Map<number, Map<number, number>>();
+  /** For the Processing page: the rows of each running import, in download order, and when each started. */
+  moodleImportRows = new Map<number, { rows: number[]; started: Map<number, number> }>();
 
   /** Imports the chosen Moodle files into a course. One import per course at a time. */
   async importFromMoodle(courseId: number, rowIds: number[], kinds: Map<number, Source["kind"]>): Promise<ImportOutcome | null> {
     if (this.moodleImports.has(courseId)) return null;
     const progress = new Map<number, number>();
+    const started = new Map<number, number>();
     this.moodleImports.set(courseId, progress);
+    this.moodleImportRows.set(courseId, { rows: rowIds, started });
     this.bump();
     try {
       return await importFiles(this.moodleSync, courseId, rowIds, kinds, (rowId, received, total) => {
+        if (!started.has(rowId)) started.set(rowId, Date.now());
         progress.set(rowId, total ? received / total : 0);
         this.bump();
       });
     } finally {
       this.moodleImports.delete(courseId);
+      this.moodleImportRows.delete(courseId);
       this.bump();
     }
   }
@@ -366,6 +372,11 @@ export class Engine {
       this.resumeTimer = null;
       void this.drain();
     }, ms);
+  }
+
+  /** The ingestion queue is paused until a plan's usage limit resets. */
+  get ingestPaused(): boolean {
+    return this.resumeTimer !== null;
   }
 
   /** The "resumes at HH:MM" line for a source paused by a plan limit. */

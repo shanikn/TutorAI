@@ -17,6 +17,8 @@ TutorAI is a local-first study app: a static TypeScript web app with **no backen
 
 - **Moodle connection** (import course files from the student's own Moodle) is `packages/moodle` (pure logic and the list of institutions), `apps/local/src/moodle` (sign-in, token, every request to Moodle) and `apps/web/src/moodle` + `apps/web/src/ui/Moodle*.tsx`. Read [docs/rfc-moodle.md](docs/rfc-moodle.md) first. The token never reaches the browser or `tutorai.db`; only `apps/local/src/moodle/http.ts` may contact a Moodle site; TutorAI only reads from Moodle. Lecture transcripts from Panopto ([docs/rfc-panopto.md](docs/rfc-panopto.md)) come through the same connection; only `apps/local/src/moodle/panopto.ts` may contact Panopto.
 
+- **Piazza connection** (import the files on a course's Piazza resources page) is `packages/piazza` (parsing and file types), `apps/local/src/piazza` (sign-in, session, every request to Piazza) and `apps/web/src/piazza` + `apps/web/src/ui/Piazza.tsx`, sharing the Moodle dialogs through `apps/web/src/ui/provider.tsx`. Read [docs/rfc-piazza.md](docs/rfc-piazza.md) first. The password is never stored; the session never reaches the browser or `tutorai.db`; only `apps/local/src/piazza/http.ts` may contact Piazza; TutorAI only reads from Piazza.
+
 ## Commands
 
 ```bash
@@ -32,7 +34,7 @@ Helper scripts for agents, if any, are listed in `scripts/agent/README.md`.
 ## Rules
 
 - **Language:** everything on GitHub (code, comments, prompts, docs, issues, commit messages) is in English. The UI is bilingual: add every UI string as `t("עברית", "English")`; plugin manifests are English with Hebrew under `i18n.he`.
-- **Privacy:** no server, no telemetry, no new external network calls. The API key never goes into `tutorai.db` or logs. (The outside services besides the model are the student's own Moodle, contacted only by TutorAI Local after the student connects it, and the Panopto site that Moodle links to, for lecture transcripts.)
+- **Privacy:** no server, no telemetry, no new external network calls. The API key never goes into `tutorai.db` or logs. (The outside services besides the model are the student's own Moodle, contacted only by TutorAI Local after the student connects it, the Panopto site that Moodle links to, for lecture transcripts, and Piazza, contacted only by TutorAI Local after the student connects it.)
 - **Grounding:** outputs that use course material carry citations to section ids from `ctx.retrieve()`.
 - **Pedagogy:** tools guide rather than solve. The shared rules live in `packages/core/src/llm/prompts.ts`; don't duplicate them in prompts.
 - **Structured output:** tools return data matching a Zod schema from `packages/sdk/src/artifacts.ts`.

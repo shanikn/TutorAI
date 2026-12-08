@@ -21,3 +21,7 @@
 /packages/moodle/src/public-config.ts            @yairbarak22
 /packages/moodle/src/panopto.ts                  @yairbarak22
 /packages/moodle/src/deadlines.ts                @yairbarak22
+# Piazza connection: sign-in, session custody, and the only code that contacts Piazza.
+/apps/local/src/piazza/                          @yairbarak22
+/packages/piazza/src/client.ts                   @yairbarak22
+/packages/piazza/src/resources.ts                @yairbarak22

@@ -97,6 +97,7 @@ browser (same app) ──fetch, same origin──► tutorai (127.0.0.1 only)
                                              ├─ /api/fs   data folder (~/Documents/TutorAI), any browser
                                              ├─ /api/local-proxy  Ollama / LM Studio without CORS setup
                                              ├─ /api/moodle  the student's own Moodle: sign-in, course list, file import
+                                             ├─ /api/piazza  the student's own Piazza: sign-in, course list, file import
                                              └─ self-update from GitHub Releases (SHA-256 verified)
 ```
 
@@ -127,6 +128,25 @@ the institution's Moodle (mobile web service: site info, enrolled courses, cours
 - Listing is automatic (when a linked course's Materials tab opens, at most every six hours). Downloading and analyzing happen only when the student confirms.
 - **Design:** [rfc-moodle.md](rfc-moodle.md). **Build plan and status:** [impl-moodle.md](impl-moodle.md). **For students:** [moodle.md](moodle.md).
 
+### Piazza connection
+
+The same import for the files on a course's Piazza resources page, with the same dialogs and file list (`ui/provider.tsx` says which site they talk to).
+
+```
+page: ui/Piazza.tsx · ui/provider.tsx · piazza/sync.ts ── planSync ── tutorai.db (piazza_links, piazza_files)
+        │ /api/piazza/*  (email + password once; lists and "import this file"; never a cookie, never an address)
+        ▼
+tutorai: piazza/index.ts    sign-in, courses (user.status), contents (the RESOURCES list), download + type from bytes
+         piazza/session.ts  ~/.tutorai/piazza/session.json (0600): cookies only, updated after every answer
+         piazza/http.ts     the only code that contacts Piazza: allowed requests by state, pacing, no redirects
+        │ HTTPS, the student's own session
+        ▼
+piazza.com (logic/api, the course's resources page, class_profile/get_resource)
+```
+
+- The password is sent once and never stored. When Piazza ends the session, TutorAI deletes it and asks the student to sign in again.
+- **Design:** [rfc-piazza.md](rfc-piazza.md). **For students:** [piazza.md](piazza.md).
+
 ## Data model
 
 Tables in `packages/core/src/db/schema.ts`:
@@ -138,6 +158,7 @@ Course ─┬─< Source (pdf | pptx | docx | text; "sample exam" flag)
         ├─< Artifact (tool id, type, JSON, citations, created_at)
         ├─< Chat (tutor conversations)
         ├── MoodleLink (site, Moodle course) ─< MoodleFile (what Moodle listed: new | imported | skipped | …)
+        ├── PiazzaLink (Piazza course) ─< PiazzaFile (what Piazza listed, same states)
         └── exam date
 
 Learner ─┬─< Attempt (question, answer, correct, concept, at)
@@ -232,7 +253,7 @@ The full guide, including the `ctx` API, artifact types, input fields, and retri
 ## Privacy and academic integrity
 
 - Lecture materials belong to their lecturers. They are never shared between students, and the system can't share them: there is no server.
-- No telemetry. The only external services are the model the student chose, the student's own Moodle when they connect it (TutorAI Local only), and jsDelivr (the Pyodide runtime, downloaded the first time SymPy is used; no student data is sent there).
+- No telemetry. The only external services are the model the student chose, the student's own Moodle and Piazza when they connect them (TutorAI Local only), and jsDelivr (the Pyodide runtime, downloaded the first time SymPy is used; no student data is sent there).
 - Tools guide rather than solve: the tutor is Socratic by default, and "Check my solution" never reveals the full solution.
 
 ## Repo structure

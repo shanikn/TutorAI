@@ -19,6 +19,7 @@ If the course has a Panopto activity in Moodle, its lecture recordings appear in
 
 - TutorAI opens Panopto the way Moodle does when you click the activity, with the Moodle connection you already have. There is nothing else to sign in to.
 - Some recordings have no transcript; they are marked **No transcript in Panopto**. If Panopto adds one later, the recording is offered again.
+- With TutorAI Local you can also download a recording's video for offline viewing. It is for personal use only and is your own responsibility: the recording's copyright belongs to the lecturer and the institution, you must follow Panopto's terms and your institution's rules, and you may not share or publish it. TutorAI's authors don't download, keep or see recordings, and TutorAI is not affiliated with Panopto or any institution. The app shows this once before the first download.
 - Automatic transcripts get names and terms wrong sometimes; each transcript says so at the top.
 - The design is in [rfc-panopto.md](rfc-panopto.md).
 
@@ -33,7 +34,7 @@ Each one shows when it is due and whether you handed it in ("Not submitted", "Dr
 
 ## What TutorAI can and cannot see
 
-- It can **read** the list of your courses and the files in them, and the dates of your assignments and whether you handed them in, with your own account: exactly what you can see in Moodle yourself. It doesn't read grades or feedback. In Panopto it reads only the list of a course's recordings and their captions.
+- It can **read** the list of your courses and the files in them, and the dates of your assignments and whether you handed them in, with your own account: exactly what you can see in Moodle yourself. It doesn't read grades or feedback. In Panopto it reads the list of a course's recordings and their captions, and a recording's video only when you ask to download it.
 - It **never changes anything** in Moodle: no submissions, no posts, no marks.
 - It **never sees your password**. You type it on your institution's page, not in TutorAI.
 - Your files stay on your computer, in your TutorAI folder, like files you upload by hand. Nothing is shared with other students, and there is no TutorAI server.
@@ -50,7 +51,7 @@ The key is the same one the Moodle app on your phone uses. Your institution limi
 
 ## What can't be imported
 
-- Lecture videos, and external tools other than Panopto's transcripts (Zoom and similar).
+- External tools other than Panopto (Zoom and similar).
 - Quizzes, forums and assignments themselves.
 - Text written directly in Moodle pages (planned).
 - Files that aren't PDF, PowerPoint (PPTX), Word (DOCX) or text, and files over 60 MB.

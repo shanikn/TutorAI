@@ -15,7 +15,8 @@ import { moodleProblem } from "./Moodle.tsx";
  * confirm that the copy is for their own viewing and stays on their computer.
  */
 
-const CONSENT_KEY = "tutorai.panoptoVideoConsent";
+/** v2: the full disclaimer (2026-12-08); everyone who agreed to the shorter text sees it once more. */
+const CONSENT_KEY = "tutorai.panoptoVideoConsent.v2";
 export const videoDownloadAvailable = () => !!localServer()?.features.panoptoVideo;
 
 type State = { kind: "idle" } | { kind: "confirm" } | { kind: "running"; received: number; total: number | null } | { kind: "done"; path: string } | { kind: "error"; problem: string };
@@ -69,12 +70,14 @@ export function VideoDownload({ courseId, row }: { courseId: number; row: Moodle
   if (state.kind === "confirm")
     return (
       <div className="basis-full rounded-lg bg-amber-50 p-2 text-xs text-ink" dir="auto">
-        <p>
-          {t(
-            "הסרטון יישמר רק במחשב שלך, לצפייה אישית אופליין. ההקלטה שייכת למרצה ולמוסד: אין להעביר, לשתף או להעלות אותה לשום מקום. השימוש באחריותך.",
-            "The video is saved only on your computer, for your own offline viewing. The recording belongs to the lecturer and the institution: don't pass it on, share or upload it anywhere. You use it at your own responsibility.",
-          )}
-        </p>
+        <p className="font-semibold">{t("לפני ההורדה", "Before you download")}</p>
+        <ul className="mt-1 list-disc space-y-0.5 ps-4">
+          <li>{t("לשימוש אישי בלבד: לצפייה שלך אופליין. הקובץ נשמר רק במחשב שלך.", "For personal use only: for your own offline viewing. The file is saved only on your computer.")}</li>
+          <li>{t("זכויות היוצרים בהקלטה שייכות למרצה ולמוסד. אין להעביר, לשתף, להעלות או לפרסם אותה.", "The copyright in the recording belongs to the lecturer and the institution. Don't pass it on, share, upload or publish it.")}</li>
+          <li>{t("עליך לפעול לפי תנאי השימוש של Panopto ולפי הנהלים של המוסד שלך.", "You must follow Panopto's terms of use and your institution's rules.")}</li>
+          <li>{t("ההורדה והשימוש בקובץ הם באחריותך בלבד. TutorAI הוא כלי קוד פתוח שרץ במחשב שלך: יוצריו לא מורידים, לא שומרים ולא רואים את ההקלטות, ואינם אחראים לשימוש בהן.", "Downloading and using the file are your responsibility alone. TutorAI is open-source software that runs on your computer: its authors don't download, keep or see the recordings, and are not responsible for how they are used.")}</li>
+          <li>{t("TutorAI אינו קשור ל-Panopto או למוסד שלך.", "TutorAI is not affiliated with Panopto or your institution.")}</li>
+        </ul>
         <div className="mt-2 flex gap-2">
           <Button size="sm" onClick={start}>{t("הבנתי, להוריד", "I understand, download")}</Button>
           <Button size="sm" variant="ghost" onClick={() => setState({ kind: "idle" })}>{t("ביטול", "Cancel")}</Button>

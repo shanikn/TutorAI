@@ -1,0 +1,2 @@
+{ "name": "@tutorai/piazza", "version": "0.1.0", "type": "module", "license": "Apache-2.0", "private": true,
+  "exports": { ".": "./src/index.ts" }, "dependencies": { "@tutorai/moodle": "*", "zod": "^4.1.0" } }

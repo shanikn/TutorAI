@@ -157,6 +157,16 @@ export interface MoodleFileRow {
   source_id: number | null;
   error: string | null;
 }
+/** A TutorAI course linked to a Piazza course (docs/rfc-piazza.md §6). */
+export interface PiazzaLink {
+  course_id: number;
+  network_id: string;
+  remote_name: string;
+  last_sync: string | null;
+  last_error: string | null;
+}
+/** A Piazza resource file. The same shape as a Moodle file row, so the shared file list shows it. */
+export type PiazzaFileRow = MoodleFileRow;
 /** One deadline of a linked course (docs/rfc-moodle-deadlines.md §5). Times are seconds since 1970. */
 export interface MoodleDeadlineRow {
   id: number;
@@ -424,6 +434,76 @@ export class Store {
       values.push(typeof v === "boolean" ? (v ? 1 : 0) : (v as SqlValue));
     }
     if (sets.length) this.db.run(`UPDATE moodle_files SET ${sets.join(", ")} WHERE id=?`, [...values, id]);
+  }
+
+  /* -------- Piazza links (no secrets: the session stays with TutorAI Local) -------- */
+  piazzaLink(courseId: number): PiazzaLink | undefined {
+    return this.get<PiazzaLink>("SELECT * FROM piazza_links WHERE course_id=?", [courseId]);
+  }
+  piazzaLinks(): PiazzaLink[] {
+    return this.all<PiazzaLink>("SELECT * FROM piazza_links ORDER BY course_id");
+  }
+  piazzaLinkFor(networkId: string): PiazzaLink | undefined {
+    return this.get<PiazzaLink>("SELECT * FROM piazza_links WHERE network_id=?", [networkId]);
+  }
+  linkPiazza(courseId: number, networkId: string, remoteName: string) {
+    this.run(
+      "INSERT INTO piazza_links(course_id, network_id, remote_name) VALUES(?,?,?) ON CONFLICT(course_id) DO UPDATE SET network_id=excluded.network_id, remote_name=excluded.remote_name, last_sync=NULL, last_error=NULL",
+      [courseId, networkId, remoteName],
+    );
+  }
+  /** Removes the link and the file list. Imported sources stay. */
+  unlinkPiazza(courseId: number) {
+    this.transaction(() => {
+      this.db.run("DELETE FROM piazza_files WHERE course_id=?", [courseId]);
+      this.db.run("DELETE FROM piazza_links WHERE course_id=?", [courseId]);
+    });
+  }
+  setPiazzaSync(courseId: number, at: string | null, errorKind: string | null) {
+    if (errorKind) this.run("UPDATE piazza_links SET last_error=? WHERE course_id=?", [errorKind, courseId]);
+    else this.run("UPDATE piazza_links SET last_sync=?, last_error=NULL WHERE course_id=?", [at, courseId]);
+  }
+  piazzaFiles(courseId: number): PiazzaFileRow[] {
+    return this.all<Row>("SELECT * FROM piazza_files WHERE course_id=? ORDER BY id", [courseId]).map((r) => ({
+      ...(r as unknown as PiazzaFileRow),
+      cmid: 0,
+      modname: "resource",
+      present: !!r.present,
+      changed: !!r.changed,
+    }));
+  }
+  /** Applies a refresh in one transaction (the plan `planSync` returns; `cmid` and `modname` are not stored). */
+  applyPiazzaChanges(courseId: number, changes: MoodleFileChanges) {
+    if (!changes.inserts.length && !changes.updates.length) return;
+    this.transaction(() => {
+      for (const f of changes.inserts)
+        this.db.run("INSERT INTO piazza_files(course_id, remote_key, section, activity, filename, size, remote_modified, state) VALUES(?,?,?,?,?,?,?,?)", [
+          courseId,
+          f.remote_key,
+          f.section,
+          f.activity,
+          f.filename,
+          f.size,
+          f.remote_modified,
+          f.state,
+        ]);
+      for (const u of changes.updates) this.patchPiazzaFile(u.id, u);
+    });
+  }
+  setPiazzaFile(id: number, patch: Partial<Pick<PiazzaFileRow, "state" | "changed" | "source_id" | "error" | "size">>) {
+    this.patchPiazzaFile(id, patch);
+    this.changed();
+  }
+  private patchPiazzaFile(id: number, patch: Partial<Omit<PiazzaFileRow, "id" | "course_id">>) {
+    const sets: string[] = [];
+    const values: SqlValue[] = [];
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === "id" || v === undefined) continue;
+      if (!["size", "remote_modified", "state", "present", "changed", "section", "activity", "source_id", "error"].includes(k)) continue;
+      sets.push(`${k}=?`);
+      values.push(typeof v === "boolean" ? (v ? 1 : 0) : (v as SqlValue));
+    }
+    if (sets.length) this.db.run(`UPDATE piazza_files SET ${sets.join(", ")} WHERE id=?`, [...values, id]);
   }
 
   /** Deadlines of these courses (all linked courses when omitted), soonest first, no due date last. */

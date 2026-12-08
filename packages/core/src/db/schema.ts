@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -211,5 +211,33 @@ CREATE TABLE IF NOT EXISTS weeks (
   inputs_hash TEXT NOT NULL,                        -- the lecture's files when it was written
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (course_id, n)
+);
+
+-- v8: a TutorAI course linked to a Piazza course ("network"), and its resource files
+-- (docs/rfc-piazza.md §6). No secrets here: the session stays with TutorAI Local.
+CREATE TABLE IF NOT EXISTS piazza_links (
+  course_id INTEGER PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
+  network_id TEXT NOT NULL UNIQUE,
+  remote_name TEXT NOT NULL,
+  last_sync TEXT,
+  last_error TEXT
+);
+
+CREATE TABLE IF NOT EXISTS piazza_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  remote_key TEXT NOT NULL,                         -- the resource id
+  section TEXT NOT NULL DEFAULT '',                 -- the section's display name
+  activity TEXT NOT NULL DEFAULT '',                -- the resource's title
+  filename TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  remote_modified INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'new',                -- the same states as moodle_files
+  present INTEGER NOT NULL DEFAULT 1,
+  changed INTEGER NOT NULL DEFAULT 0,
+  source_id INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+  error TEXT,
+  first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (course_id, remote_key)
 );
 `;

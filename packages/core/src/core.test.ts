@@ -386,3 +386,47 @@ describe("mistakes notebook & daily session", () => {
     expect(cols).toEqual(expect.arrayContaining(["analyzed_batches", "batch_chars"]));
   });
 });
+
+describe("piazza links and files (schema v8)", () => {
+  const file = (key: string) => ({ remote_key: key, cmid: 0, modname: "resource", section: "Homework", activity: "Ex 1", filename: `${key}.pdf`, size: 0, remote_modified: 10, state: "new" as const });
+
+  it("a v7 database opens and gains the Piazza tables", () => {
+    const db = new SQL.Database();
+    db.run("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES('schema_version','7');");
+    const store = Store.open(SQL, db.export());
+    const tables = store.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'").map((t) => t.name);
+    expect(tables).toEqual(expect.arrayContaining(["piazza_links", "piazza_files"]));
+    expect(store.get<{ value: string }>("SELECT value FROM meta WHERE key='schema_version'")?.value).toBe("8");
+  });
+
+  it("links, applies a plan, patches, and cascades", () => {
+    const s = Store.open(SQL);
+    const cid = s.createCourse("Complexity");
+    s.linkPiazza(cid, "net1", "Complexity");
+    expect(s.piazzaLinkFor("net1")?.course_id).toBe(cid);
+    s.applyPiazzaChanges(cid, { inserts: [file("r1"), file("r2")], updates: [] });
+    const rows = s.piazzaFiles(cid);
+    expect(rows.map((r) => [r.remote_key, r.state, r.present, r.changed, r.cmid, r.modname])).toEqual([
+      ["r1", "new", true, false, 0, "resource"],
+      ["r2", "new", true, false, 0, "resource"],
+    ]);
+    const sid = s.addSource({ course_id: cid, name: "r1.pdf", kind: "material", mime: "application/pdf", path: "p", hash: "h", size: 5 });
+    s.setPiazzaFile(rows[0].id, { state: "imported", source_id: sid, size: 5 });
+    s.applyPiazzaChanges(cid, { inserts: [], updates: [{ id: rows[1].id, present: false }] });
+    expect(s.piazzaFiles(cid).map((r) => [r.state, r.source_id, r.size, r.present])).toEqual([
+      ["imported", sid, 5, true],
+      ["new", null, 0, false],
+    ]);
+    s.setPiazzaSync(cid, "2026-12-08T00:00:00Z", null);
+    expect(s.piazzaLink(cid)?.last_sync).toBe("2026-12-08T00:00:00Z");
+    s.unlinkPiazza(cid);
+    expect(s.piazzaLink(cid)).toBeUndefined();
+    expect(s.piazzaFiles(cid)).toEqual([]);
+    expect(s.sources(cid)).toHaveLength(1);
+    s.linkPiazza(cid, "net1", "Complexity");
+    s.applyPiazzaChanges(cid, { inserts: [file("r3")], updates: [] });
+    s.deleteCourse(cid);
+    expect(s.piazzaLinks()).toEqual([]);
+    expect(s.all("SELECT * FROM piazza_files")).toEqual([]);
+  });
+});

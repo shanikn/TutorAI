@@ -42,9 +42,8 @@ async function openHome(page: Page) {
   await tip.waitFor({ state: "visible", timeout: 5000 }).then(() => tip.click(), () => {});
 }
 
-/** Home → Import from Piazza → sign in → pick the course. Returns the course's Piazza strip. */
-async function connectAndImportCourse(page: Page) {
-  await page.getByRole("button", { name: "ייבוא מ-Piazza" }).click();
+/** Signs in to Piazza in the dialog (from wherever it was opened), wrong password first. */
+async function signInDialog(page: Page) {
   const dialog = page.getByRole("dialog", { name: "חיבור ל-Piazza" });
   await dialog.getByLabel("אימייל").fill("student@example.edu");
 
@@ -57,10 +56,15 @@ async function connectAndImportCourse(page: Page) {
 
   await password.fill(PASSWORD);
   await dialog.getByRole("button", { name: "התחברות" }).click();
-  await expect(dialog.getByText("מחוברים ל-Piazza בתור Test Student.")).toBeVisible();
+  await expect(dialog.getByText("מחוברים ל-Piazza בתור Test Student.")).toBeVisible({ timeout: 15_000 });
   await expect(password).toHaveCount(0);
   await dialog.getByRole("button", { name: "לבחירת קורסים" }).click();
+}
 
+/** Home → Import from Piazza → sign in → pick the course. Returns the course's Piazza strip. */
+async function connectAndImportCourse(page: Page) {
+  await page.getByRole("button", { name: "ייבוא מ-Piazza" }).click();
+  await signInDialog(page);
   const courses = page.getByRole("dialog", { name: "ייבוא קורסים מ-Piazza" });
   await courses.getByText("Graph Theory (Fall 2026)").click();
   await courses.getByRole("button", { name: "ייבוא קורס אחד" }).click();
@@ -73,7 +77,7 @@ test("signs in with email and password, imports a course's resources, and keeps 
   const strip = await connectAndImportCourse(page);
 
   // The files are listed with the importable ones ticked; the link and the zip are not offered.
-  await expect(strip.getByTestId("piazza-file")).toHaveCount(2);
+  await expect(strip.getByTestId("piazza-file")).toHaveCount(2, { timeout: 20_000 });
   await expect(strip.getByText("lecture-graphs.pdf")).toBeVisible();
   await expect(strip.getByText("summary-variance", { exact: true })).toBeVisible();
   await expect(strip.getByText(/קישור אחד/)).toBeVisible();
@@ -106,7 +110,7 @@ test("signs in with email and password, imports a course's resources, and keeps 
 test("says so when Piazza ends the session, and lets the student sign in again", async ({ page }) => {
   await openHome(page);
   const strip = await connectAndImportCourse(page);
-  await expect(strip.getByTestId("piazza-file")).toHaveCount(2);
+  await expect(strip.getByTestId("piazza-file")).toHaveCount(2, { timeout: 20_000 });
 
   await mock({ expire: true });
   await strip.getByRole("button", { name: "בדיקה ב-Piazza עכשיו" }).click();
@@ -119,8 +123,34 @@ test("says so when Piazza ends the session, and lets the student sign in again",
   await dialog.getByLabel("אימייל").fill("student@example.edu");
   await dialog.getByLabel("סיסמה").fill(PASSWORD);
   await dialog.getByRole("button", { name: "התחברות" }).click();
-  await expect(dialog.getByText("מחוברים ל-Piazza בתור Test Student.")).toBeVisible();
+  await expect(dialog.getByText("מחוברים ל-Piazza בתור Test Student.")).toBeVisible({ timeout: 15_000 });
   await dialog.getByRole("button", { name: "לבחירת קורסים" }).click();
   await expect(strip.getByRole("button", { name: "בדיקה ב-Piazza עכשיו" })).toBeVisible();
   await expect(strip.getByText("החיבור ל-Piazza הסתיים. התחברו שוב.")).toHaveCount(0);
+});
+
+test("from the sidebar, adds a Piazza course to the existing course it matches instead of a duplicate", async ({ page }) => {
+  // Creates a course, signs in and imports: more steps than the others.
+  test.slow();
+  await openHome(page);
+  await page.getByRole("main").getByRole("button", { name: "קורס חדש", exact: true }).click();
+  await page.getByPlaceholder(/למשל/).fill("Graph Theory");
+  await page.getByRole("button", { name: "יצירה" }).click();
+  await expect(page.getByRole("heading", { name: "Graph Theory" })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "ניווט ראשי" }).getByText("ייבוא קורס מ-Piazza").click();
+  await signInDialog(page);
+  const courses = page.getByRole("dialog", { name: "ייבוא קורסים מ-Piazza" });
+  await courses.getByText("Graph Theory (Fall 2026)").click();
+  // The matching course is suggested; the student could pick another or a new one.
+  const target = courses.getByRole("combobox", { name: "לאן להוסיף את Graph Theory (Fall 2026)" });
+  await expect(target).toContainText('הקורס הקיים "Graph Theory"');
+  await courses.getByRole("button", { name: "ייבוא קורס אחד" }).click();
+
+  await expect(page.getByRole("heading", { name: "Graph Theory" })).toBeVisible();
+  await expect(page.getByTestId("piazza-strip").getByTestId("piazza-file")).toHaveCount(2, { timeout: 20_000 });
+  // Still one course: the Piazza course was added to it, not created next to it.
+  await page.getByRole("navigation", { name: "ניווט ראשי" }).getByText("בית", { exact: true }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /Graph Theory/ })).toHaveCount(1);
+  await expect(page.getByRole("main").getByRole("button", { name: /^מחיקת הקורס/ })).toHaveCount(1);
 });

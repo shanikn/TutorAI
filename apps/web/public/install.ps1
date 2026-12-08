@@ -59,20 +59,31 @@ try {
   Move-Item -Force (Join-Path $Tmp 'tutorai.exe') $Exe
   try { Get-TutorAIFile "$Base/icon.ico" (Join-Path $Dir 'icon.ico') } catch {}
 
-  # Shortcuts in the Start Menu and on the Desktop.
-  $Shell = New-Object -ComObject WScript.Shell
-  $Targets = @(
-    (Join-Path ([Environment]::GetFolderPath('Programs')) 'TutorAI.lnk'),
-    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'TutorAI.lnk')
-  )
-  foreach ($Path in $Targets) {
-    $Link = $Shell.CreateShortcut($Path)
+  # Shortcuts in the Start Menu and on the Desktop. A shortcut that can't be saved (e.g. a
+  # Desktop in OneDrive under a non-English name) is only a warning: the install goes on.
+  $StartLnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'TutorAI.lnk'
+  $DesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'TutorAI.lnk'
+  $StartOk = $false
+  $DesktopOk = $false
+  function New-TutorAIShortcut([string]$Path) {
+    $Link = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
     $Link.TargetPath = $Exe
     $Link.Arguments = 'open'
     $Link.WindowStyle = 7
     $Link.Description = 'TutorAI study companion'
     if (Test-Path (Join-Path $Dir 'icon.ico')) { $Link.IconLocation = (Join-Path $Dir 'icon.ico') }
     $Link.Save()
+  }
+  try { New-TutorAIShortcut $StartLnk; $StartOk = $true }
+  catch { Write-Warning "Could not create the Start Menu shortcut: $($_.Exception.Message)" }
+  try { New-TutorAIShortcut $DesktopLnk; $DesktopOk = $true }
+  catch {
+    $DesktopError = $_.Exception.Message
+    # Fallback: copy the Start Menu shortcut, which works where WScript.Shell can't save.
+    if ($StartOk) {
+      try { Copy-Item -Force -LiteralPath $StartLnk -Destination $DesktopLnk; $DesktopOk = $true } catch { $DesktopError = $_.Exception.Message }
+    }
+    if (-not $DesktopOk) { Write-Warning "Could not create the Desktop shortcut: $DesktopError" }
   }
 
   # The tutorai command in new terminals (user PATH, no admin).
@@ -83,7 +94,12 @@ try {
 
   Write-Host ''
   Write-Host 'TutorAI is installed.'
-  Write-Host '  To open it later: the TutorAI icon on your Desktop or in the Start menu.'
+  if ($StartOk -or $DesktopOk) {
+    $Where = @(if ($DesktopOk) { 'on your Desktop' }; if ($StartOk) { 'in the Start menu' }) -join ' or '
+    Write-Host "  To open it later: the TutorAI icon $Where."
+  } else {
+    Write-Host '  To open it later: run "tutorai open" in a new terminal.'
+  }
   Write-Host '  When you are done: just close the browser. TutorAI stops by itself after 15 minutes without use.'
   Write-Host 'Opening TutorAI in your browser...'
   if ($env:TUTORAI_NO_OPEN -ne '1') { & $Exe open }

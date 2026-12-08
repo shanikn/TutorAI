@@ -301,10 +301,13 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                       <label className={`flex min-w-0 flex-1 items-center gap-3 ${can && !importing ? "cursor-pointer" : ""}`}>
                         <input type="checkbox" aria-label={isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename} checked={selected.has(r.id) && can} disabled={!can || importing} onChange={() => toggle(r.id)} />
                         <div className="min-w-0 flex-1">
-                          <div className="break-words text-sm" dir="auto">{isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename}</div>
-                          <div className="break-words text-xs text-muted" dir="auto">
-                            {isRecording(r) ? recordingLine(r) : `${r.activity} · ${mb(r.size)}`}
-                            {r.state === "failed" && r.error ? ` · ${moodleProblem(r.error)}` : ""}
+                          {/* <bdi> keeps each name's own direction while every row aligns to the page's side. */}
+                          <div className="break-words text-sm">
+                            <bdi>{isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename}</bdi>
+                          </div>
+                          <div className="break-words text-xs text-muted">
+                            <bdi>{isRecording(r) ? recordingLine(r) : `${r.activity} · ${mb(r.size)}`}</bdi>
+                            {r.state === "failed" && r.error ? <bdi>{` · ${moodleProblem(r.error)}`}</bdi> : ""}
                           </div>
                           {pct !== undefined && <ProgressBar value={pct} className="mt-1" />}
                         </div>

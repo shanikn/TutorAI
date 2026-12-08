@@ -20,6 +20,7 @@ import {
   House,
   Layers,
   Lightbulb,
+  Loader,
   Menu,
   MessageSquare,
   MessagesSquare,
@@ -38,6 +39,7 @@ import { useEngine } from "../engine.ts";
 import { ChevronForward, isRTL, t, toolText } from "../i18n.tsx";
 import { href, useRoute } from "../router.ts";
 import { Alert } from "./components.tsx";
+import { activeItems } from "../views/Processing.tsx";
 
 export const COURSE_SECTIONS = [
   { id: "session", he: "סשן יומי", en: "Daily session", icon: Zap, get label() { return t(this.he, this.en); } },
@@ -98,6 +100,35 @@ function NavItem({
     <button type="button" className={cls} onClick={onClick}>
       {inner}
     </button>
+  );
+}
+
+/** "Processing", with how many files are still in progress (red when any failed). */
+function ProcessingNavItem({ active, onNavigate }: { active: boolean; onNavigate?: () => void }) {
+  const engine = useEngine();
+  const items = activeItems(engine);
+  const failed = items.filter((i) => i.stage === "error" || i.stage === "download-error").length;
+  const count = items.length;
+  return (
+    <NavItem
+      href={href.processing()}
+      icon={<Loader size={16} />}
+      active={active}
+      onClick={onNavigate}
+      badge={
+        count > 0 && (
+          <span
+            className={`rounded-full px-1.5 text-[11px] font-medium tabular-nums ${failed ? "bg-red-100 text-red-700" : "bg-black/[0.06] text-ink-2"}`}
+            data-testid="processing-count"
+            aria-label={t(`${count} קבצים בעיבוד`, `${count} files processing`)}
+          >
+            {count}
+          </span>
+        )
+      }
+    >
+      {t("עיבוד קבצים", "Processing")}
+    </NavItem>
   );
 }
 
@@ -226,6 +257,7 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
           <NavItem href={href.home()} icon={<House size={16} />} active={route.name === "home"} onClick={onNavigate}>
             {t("בית", "Home")}
           </NavItem>
+          <ProcessingNavItem active={route.name === "processing"} onNavigate={onNavigate} />
           <NavItem icon={<Plus size={16} />} onClick={onNewCourse}>
             {t("קורס חדש", "New course")}
           </NavItem>
@@ -389,6 +421,7 @@ function GlobalSearch() {
     ...(courseId
       ? engine.tools.filter((x) => x.manifest.output !== "chat").map((x) => ({ label: toolText(x.manifest).name, hint: t("כלי", "Tool"), to: href.course(courseId, "studio", x.manifest.id) }))
       : []),
+    { label: t("עיבוד קבצים", "Processing"), hint: t("עמוד", "Page"), to: href.processing() },
     { label: t("הגדרות", "Settings"), hint: t("עמוד", "Page"), to: href.settings() },
   ];
   const term = q.trim();

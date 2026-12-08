@@ -11,6 +11,7 @@ import { Home, NewCourse } from "./views/Home.tsx";
 import { Crumbs, Shell, sectionLabel } from "./ui/Shell.tsx";
 import { CourseView } from "./views/Course.tsx";
 import { Settings } from "./views/Settings.tsx";
+import { Processing } from "./views/Processing.tsx";
 import { href, useRoute } from "./router.ts";
 import { isPlanProvider, secrets } from "./platform/secrets.ts";
 import { detectLocalServer, localApi, localNeedsOpen, localServer } from "./platform/local-server.ts";
@@ -168,6 +169,8 @@ function Layout() {
       ? [{ label: t("בית", "Home") }]
       : route.name === "settings"
         ? [{ label: t("הגדרות", "Settings") }]
+        : route.name === "processing"
+          ? [{ label: t("עיבוד קבצים", "Processing") }]
         : [
             { label: t("קורסים", "Courses"), href: href.home() },
             { label: course?.name ?? t("קורס", "Course"), href: course ? href.course(course.id) : undefined },
@@ -177,6 +180,7 @@ function Layout() {
     <Shell crumbs={<Crumbs items={crumbs} />} onNewCourse={() => setNewCourse(true)}>
       {route.name === "home" && <Home onNewCourse={() => setNewCourse(true)} />}
       {route.name === "settings" && <Settings />}
+      {route.name === "processing" && <Processing />}
       {route.name === "course" && <CourseView id={route.id} tab={route.tab} sub={route.sub} />}
       <NewCourse open={newCourse} onClose={() => setNewCourse(false)} />
     </Shell>

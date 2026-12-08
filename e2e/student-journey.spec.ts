@@ -309,3 +309,20 @@ test("a citation opens the original PDF at the cited page", async ({ page }) => 
   await expect(page.getByRole("dialog").getByRole("link", { name: "פתיחה בלשונית חדשה" })).toBeVisible();
   expect(violations).toEqual([]);
 });
+
+test("the Processing page lists files of every course until they are ready", async ({ page }) => {
+  await onboard(page);
+  await page.getByRole("main").getByRole("button", { name: "קורס חדש", exact: true }).click();
+  await page.getByPlaceholder(/למשל/).fill("קורס עיבוד");
+  await page.getByRole("button", { name: "יצירה" }).click();
+  await page.getByTestId("file-input").setInputFiles(["lecture-graphs.pdf", "lecture-rv.pptx", "summary-variance.docx"].map(fixtures));
+
+  await page.getByRole("navigation", { name: "ניווט ראשי" }).getByRole("link", { name: /עיבוד קבצים/ }).click();
+  await expect(page.getByRole("heading", { name: "עיבוד קבצים" })).toBeVisible();
+  const rows = page.getByTestId("processing-row");
+  await expect(rows.first()).toContainText("קורס עיבוד");
+  // One file is worked on at a time; the others wait in the queue.
+  await expect(rows.filter({ hasText: "בתור" }).first()).toBeVisible();
+  await expect(page.getByText("אין קבצים בעיבוד")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("processing-count")).toHaveCount(0);
+});

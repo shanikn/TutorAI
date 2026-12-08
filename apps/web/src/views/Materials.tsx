@@ -13,7 +13,7 @@ import { t } from "../i18n.tsx";
 
 const ingestStages = () => [t("קורא את הקובץ", "Reading the file"), t("מנתח נושאים ומושגים", "Analyzing topics and concepts"), t("מוכן", "Ready")];
 /** Rough processing time for a file: a fixed part plus a per-MB part (scanned pages and slides take longer). */
-const ingestSeconds = (bytes: number, demo: boolean) =>
+export const ingestSeconds = (bytes: number, demo: boolean) =>
   demo ? expectedSeconds("ingest:base", true) : expectedSeconds("ingest:base", false) + (bytes / 1048576) * expectedSeconds("ingest:per-mb", false);
 import type { Source } from "@tutorai/core";
 

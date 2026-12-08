@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CalendarClock, CalendarDays, ExternalLink, FileText, ListChecks, RefreshCw } from "lucide-react";
 import { useEngine } from "../engine.ts";
 import { fmtDate, fmtTime, getLanguage, t } from "../i18n.tsx";
-import { HOME_MAX, comingUp, courseGroups, dueText, lastDeadlineCheck, otherCoursesWithDeadlines, shouldRefreshDeadlines, type DeadlineView } from "../moodle/deadlines.ts";
+import { COMING_UP_WINDOWS, HOME_MAX, comingUp, courseGroups, dueText, lastDeadlineCheck, nothingInWindow, otherCoursesWithDeadlines, saveComingUpWindow, savedComingUpWindow, shouldRefreshDeadlines, windowLabel, type ComingUpWindow, type DeadlineView } from "../moodle/deadlines.ts";
 import { moodleAvailable } from "../platform/moodle.ts";
 import { href } from "../router.ts";
 import { Alert, Badge, Button, Card, Spinner } from "./components.tsx";
+import { Select } from "./Select.tsx";
 import { liveConnection, moodleProblem, useMoodleStatus } from "./Moodle.tsx";
 
 /**
@@ -96,15 +97,20 @@ function CheckedLine({ checking, connected, onCheck }: { checking: boolean; conn
   );
 }
 
-/** Home: what is late or due in the next two weeks, across linked courses. */
+/** Home: what is late or due within the chosen window, across linked courses. */
 export function MoodleComingUp() {
   const engine = useEngine();
   const { connected, problem, check, checking } = useDeadlineCheck();
   const [all, setAll] = useState(false);
+  const [range, setRange] = useState<ComingUpWindow>(() => savedComingUpWindow());
+  const pick = (w: string) => {
+    setRange(w as ComingUpWindow);
+    saveComingUpWindow(w as ComingUpWindow);
+  };
   if (!moodleAvailable() || !engine.store.moodleLinks().length) return null;
   const rows = engine.store.moodleDeadlines();
   if (!rows.length && !lastDeadlineCheck(engine.store) && !checking) return null;
-  const views = comingUp(rows, nowSeconds());
+  const views = comingUp(rows, nowSeconds(), range);
   const shown = all ? views : views.slice(0, HOME_MAX);
   const others = otherCoursesWithDeadlines(engine.store);
   const names = new Map(engine.store.courses().map((c) => [c.id, c.name]));
@@ -114,11 +120,14 @@ export function MoodleComingUp() {
         <h2 id="coming-up" className="flex items-center gap-2 text-[16px] font-semibold tracking-tight">
           <CalendarClock size={17} /> {t("בקרוב ב-Moodle", "Coming up in Moodle")}
         </h2>
-        <CheckedLine checking={checking} connected={connected} onCheck={() => void check(true)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Select size="sm" value={range} onChange={pick} options={COMING_UP_WINDOWS.map((w) => ({ value: w, label: windowLabel(w) }))} aria-label={t("טווח זמן", "Time range")} />
+          <CheckedLine checking={checking} connected={connected} onCheck={() => void check(true)} />
+        </div>
       </div>
       {problem && <div className="mt-3"><Alert kind="warn">{problem}</Alert></div>}
       {views.length === 0 ? (
-        <p className="py-4 text-sm text-muted">{checking ? t("בודק ב-Moodle…", "Checking Moodle…") : t("אין מה להגיש בשבועיים הקרובים.", "Nothing due in the next two weeks.")}</p>
+        <p className="py-4 text-sm text-muted">{checking ? t("בודק ב-Moodle…", "Checking Moodle…") : nothingInWindow(range)}</p>
       ) : (
         <ul className="divide-y divide-black/[0.06]">
           {shown.map((v) => (

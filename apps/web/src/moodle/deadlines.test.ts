@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Store } from "@tutorai/core";
 import type { MoodleDeadlines } from "@tutorai/local-api";
 import type { RemoteDeadline } from "@tutorai/moodle";
-import { comingUp, courseGroups, dueText, lastDeadlineCheck, otherCoursesWithDeadlines, refreshDeadlines, shouldRefreshDeadlines, type DeadlineDeps } from "./deadlines.ts";
+import { AHEAD_SECONDS } from "@tutorai/moodle";
+import { setLanguage } from "@tutorai/sdk";
+import { COMING_UP_WINDOWS, WINDOW_DAYS, comingUp, courseGroups, dueText, lastDeadlineCheck, nothingInWindow, otherCoursesWithDeadlines, refreshDeadlines, saveComingUpWindow, savedComingUpWindow, shouldRefreshDeadlines, windowLabel, type DeadlineDeps } from "./deadlines.ts";
 
 const SQL = await initSqlJs();
 const SITE = "https://moodle.runi.ac.il/2027";
@@ -71,7 +73,7 @@ describe("deadlines on the page", () => {
     expect(store.moodleDeadlines(courseId)).toEqual([]);
   });
 
-  it("shows on the home card what is late or due within two weeks, soonest first", async () => {
+  it("shows on the home card what is late or due within the default 7 days, soonest first", async () => {
     answer = {
       items: [
         item("later", { dueAt: S + 20 * D }),
@@ -95,6 +97,63 @@ describe("deadlines on the page", () => {
     expect(g.upcoming.map((v) => v.row.remote_key)).toEqual(["opens"]);
     expect(g.noDate.map((v) => v.row.remote_key)).toEqual(["nodate"]);
     expect(g.done.map((v) => v.row.remote_key)).toEqual(["done"]);
+  });
+
+  it("lets the student pick the home card's window, as in Moodle's own filter", async () => {
+    answer = {
+      items: [
+        item("late", { dueAt: S - D }),
+        item("week", { dueAt: S + 5 * D }),
+        item("month", { dueAt: S + 25 * D }),
+        item("quarter", { dueAt: S + 80 * D }),
+        item("half", { dueAt: S + 170 * D }),
+        item("beyond", { dueAt: S + 200 * D }),
+        item("done", { status: "submitted", dueAt: S + 2 * D }),
+        item("nodate", { dueAt: null }),
+      ],
+      otherCourses: 0,
+      checkedAt: "x",
+    };
+    await refreshDeadlines(deps);
+    const keys = (w: (typeof COMING_UP_WINDOWS)[number]) => comingUp(store.moodleDeadlines(), S, w).map((v) => v.row.remote_key);
+    expect(keys("overdue")).toEqual(["late"]);
+    expect(keys("7d")).toEqual(["late", "week"]);
+    expect(keys("30d")).toEqual(["late", "week", "month"]);
+    expect(keys("3m")).toEqual(["late", "week", "month", "quarter"]);
+    expect(keys("6m")).toEqual(["late", "week", "month", "quarter", "half"]);
+    expect(comingUp(store.moodleDeadlines(), S).map((v) => v.row.remote_key)).toEqual(keys("7d"));
+  });
+
+  it("filters on the page only: every window fits in what TutorAI Local reads", () => {
+    for (const w of COMING_UP_WINDOWS) expect(WINDOW_DAYS[w] * D).toBeLessThanOrEqual(AHEAD_SECONDS);
+  });
+
+  it("remembers the window on this device, and falls back to 7 days", () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+    expect(savedComingUpWindow(storage)).toBe("7d");
+    saveComingUpWindow("3m", storage);
+    expect(savedComingUpWindow(storage)).toBe("3m");
+    kept.set([...kept.keys()][0], "forever");
+    expect(savedComingUpWindow(storage)).toBe("7d");
+    const broken = { getItem: () => { throw new Error("private mode"); }, setItem: () => { throw new Error("private mode"); } };
+    expect(() => saveComingUpWindow("30d", broken)).not.toThrow();
+    expect(savedComingUpWindow(broken)).toBe("7d");
+    expect(savedComingUpWindow(undefined)).toBe("7d");
+  });
+
+  it("names the windows and their empty state in Hebrew and English", () => {
+    try {
+      setLanguage("he");
+      expect(COMING_UP_WINDOWS.map(windowLabel)).toEqual(["באיחור", "7 ימים", "30 ימים", "3 חודשים", "6 חודשים"]);
+      expect(nothingInWindow("3m")).toBe("אין מה להגיש ב-3 החודשים הקרובים.");
+      setLanguage("en");
+      expect(COMING_UP_WINDOWS.map(windowLabel)).toEqual(["Overdue", "7 days", "30 days", "3 months", "6 months"]);
+      expect(nothingInWindow("overdue")).toBe("Nothing overdue.");
+      expect(nothingInWindow("7d")).toBe("Nothing due in the next 7 days.");
+    } finally {
+      setLanguage("he");
+    }
   });
 
   it("says when something is due, in the student's time zone", () => {

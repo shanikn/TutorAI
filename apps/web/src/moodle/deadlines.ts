@@ -1,6 +1,7 @@
 import type { MoodleDeadlineInput, MoodleDeadlineRow, Store } from "@tutorai/core";
 import type { MoodleDeadlines } from "@tutorai/local-api";
 import { phaseOf, type DeadlinePhase, type RemoteDeadline } from "@tutorai/moodle";
+import { t } from "@tutorai/sdk";
 import { errorKindOf } from "./sync.ts";
 
 /**
@@ -106,14 +107,85 @@ export function viewOf(row: MoodleDeadlineRow, now: number): DeadlineView {
   return { row, phase, due, urgent: phase === "late" || (phase === "open" && !!due && due - now < 48 * 3600) };
 }
 
-const HOME_DAYS = 14;
 export const HOME_MAX = 6;
 
-/** The home card: anything late, then what is due in the next two weeks, soonest first. */
-export function comingUp(rows: MoodleDeadlineRow[], now: number): DeadlineView[] {
+/**
+ * The home card's window, as in Moodle's own timeline filter: only what is late, or the next
+ * 7 days / 30 days / 3 months / 6 months plus anything late.
+ */
+export const COMING_UP_WINDOWS = ["overdue", "7d", "30d", "3m", "6m"] as const;
+export type ComingUpWindow = (typeof COMING_UP_WINDOWS)[number];
+export const DEFAULT_COMING_UP_WINDOW: ComingUpWindow = "7d";
+/** Days ahead each window shows; `overdue` shows nothing ahead. All fit in the fetched `AHEAD_SECONDS`. */
+export const WINDOW_DAYS: Record<ComingUpWindow, number> = { overdue: 0, "7d": 7, "30d": 30, "3m": 90, "6m": 180 };
+
+/** Kept per device (not in `tutorai.db`): two computers may want different views of the same folder. */
+const WINDOW_KEY = "tutorai.moodle.comingUpWindow";
+type KeyValue = Pick<Storage, "getItem" | "setItem">;
+const deviceStorage = (): KeyValue | undefined => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined; // private mode
+  }
+};
+
+export function savedComingUpWindow(storage = deviceStorage()): ComingUpWindow {
+  let saved: string | null = null;
+  try {
+    saved = storage?.getItem(WINDOW_KEY) ?? null;
+  } catch {
+    /* private mode */
+  }
+  return (COMING_UP_WINDOWS as readonly string[]).includes(saved ?? "") ? (saved as ComingUpWindow) : DEFAULT_COMING_UP_WINDOW;
+}
+
+export function saveComingUpWindow(w: ComingUpWindow, storage = deviceStorage()): void {
+  try {
+    storage?.setItem(WINDOW_KEY, w);
+  } catch {
+    /* private mode: the choice lasts until the page closes */
+  }
+}
+
+/** The window's name in the picker. */
+export function windowLabel(w: ComingUpWindow): string {
+  switch (w) {
+    case "overdue":
+      return t("באיחור", "Overdue");
+    case "7d":
+      return t("7 ימים", "7 days");
+    case "30d":
+      return t("30 ימים", "30 days");
+    case "3m":
+      return t("3 חודשים", "3 months");
+    case "6m":
+      return t("6 חודשים", "6 months");
+  }
+}
+
+/** What the card says when nothing falls in the window. */
+export function nothingInWindow(w: ComingUpWindow): string {
+  switch (w) {
+    case "overdue":
+      return t("אין מטלות באיחור.", "Nothing overdue.");
+    case "7d":
+      return t("אין מה להגיש ב-7 הימים הקרובים.", "Nothing due in the next 7 days.");
+    case "30d":
+      return t("אין מה להגיש ב-30 הימים הקרובים.", "Nothing due in the next 30 days.");
+    case "3m":
+      return t("אין מה להגיש ב-3 החודשים הקרובים.", "Nothing due in the next 3 months.");
+    case "6m":
+      return t("אין מה להגיש ב-6 החודשים הקרובים.", "Nothing due in the next 6 months.");
+  }
+}
+
+/** The home card: anything late, then what is due within the window, soonest first. */
+export function comingUp(rows: MoodleDeadlineRow[], now: number, range: ComingUpWindow = DEFAULT_COMING_UP_WINDOW): DeadlineView[] {
+  const ahead = WINDOW_DAYS[range] * 86_400;
   return rows
     .map((r) => viewOf(r, now))
-    .filter((v) => v.phase === "late" || (v.phase === "open" && v.due != null && v.due - now <= HOME_DAYS * 86_400))
+    .filter((v) => v.phase === "late" || (ahead > 0 && v.phase === "open" && v.due != null && v.due - now <= ahead))
     .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
 }
 

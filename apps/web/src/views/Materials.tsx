@@ -8,6 +8,7 @@ import { LongTask } from "../ui/LongTask.tsx";
 import { MoodleStrip } from "../ui/MoodleFiles.tsx";
 import { MoodleAssignments } from "../ui/MoodleDeadlines.tsx";
 import { expectedSeconds } from "../platform/timing.ts";
+import { displayStatus } from "../platform/processing.ts";
 import { t } from "../i18n.tsx";
 
 const ingestStages = () => [t("קורא את הקובץ", "Reading the file"), t("מנתח נושאים ומושגים", "Analyzing topics and concepts"), t("מוכן", "Ready")];
@@ -172,7 +173,9 @@ function SourceRow({ s }: { s: Source }) {
   const live = engine.ingestStatus.get(s.id);
   const queuePos = engine.queuePosition(s.id);
   const sections = s.status === "ready" ? engine.store.sectionsOfSource(s.id).length : 0;
-  const st = status()[s.status];
+  // The saved status can lag behind: a file interrupted mid-read is back in the queue.
+  const shown = displayStatus(s.status, queuePos);
+  const st = status()[shown];
   return (
     <div className="flex flex-wrap items-center gap-3 px-3 py-3" data-testid="source-row">
       <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink/70 shadow-[inset_0_-6px_12px_rgba(0,0,0,0.08)] ${s.kind === "sample_exam" ? "tile-grad-5" : "tile-grad-6"}`}>
@@ -192,9 +195,9 @@ function SourceRow({ s }: { s: Source }) {
               t("הגעתם למגבלת השימוש של המנוי. הניתוח ימשיך מאותה נקודה אחרי האיפוס.", "You reached your plan's usage limit. Analysis continues from the same point after the reset.")}
           </p>
         )}
-        {(s.status === "parsing" || s.status === "analyzing" || s.status === "pending") && (
+        {(shown === "parsing" || shown === "analyzing" || shown === "pending") && (
           <div className="mt-2">
-            {live ? (
+            {live && shown !== "pending" ? (
               <LongTask
                 compact
                 title={t(`מעבד את ${s.name}`, `Processing ${s.name}`)}

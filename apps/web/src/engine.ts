@@ -307,6 +307,7 @@ export class Engine {
   }
 
   retry(sourceId: number) {
+    this.ingestStatus.delete(sourceId);
     this.store.setSourceStatus(sourceId, "pending", 0);
     this.enqueue(sourceId);
   }
@@ -318,6 +319,8 @@ export class Engine {
     try {
       while (this.queue.length) {
         const id = this.queue.shift()!;
+        // Progress from an earlier, interrupted run would show a wrong stage and start time.
+        this.ingestStatus.delete(id);
         if (!this.store.source(id)) continue;
         try {
           await ingestSource(

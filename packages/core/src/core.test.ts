@@ -429,4 +429,24 @@ describe("piazza links and files (schema v8)", () => {
     expect(s.piazzaLinks()).toEqual([]);
     expect(s.all("SELECT * FROM piazza_files")).toEqual([]);
   });
+
+  it("one course can be linked to Moodle and Piazza at once, each with its own files", () => {
+    const s = Store.open(SQL);
+    const cid = s.createCourse("Complexity");
+    s.linkMoodle(cid, "https://moodle.example/2027", 3967, "3967 Complexity");
+    s.linkPiazza(cid, "net1", "Complexity");
+    s.applyMoodleChanges(cid, { inserts: [{ ...file("1:/m.pdf"), cmid: 1 }], updates: [] });
+    s.applyPiazzaChanges(cid, { inserts: [file("r1")], updates: [] });
+    expect([s.moodleLink(cid)?.remote_course_id, s.piazzaLink(cid)?.network_id]).toEqual([3967, "net1"]);
+    expect(s.moodleFiles(cid).map((r) => r.remote_key)).toEqual(["1:/m.pdf"]);
+    expect(s.piazzaFiles(cid).map((r) => r.remote_key)).toEqual(["r1"]);
+    // Unlinking one leaves the other.
+    s.unlinkPiazza(cid);
+    expect(s.moodleLink(cid)).toBeDefined();
+    expect(s.moodleFiles(cid)).toHaveLength(1);
+    // A Piazza course links to one TutorAI course only.
+    const other = s.createCourse("Other");
+    s.linkPiazza(cid, "net1", "Complexity");
+    expect(() => s.linkPiazza(other, "net1", "Complexity")).toThrow();
+  });
 });

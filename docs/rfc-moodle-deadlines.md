@@ -96,9 +96,9 @@ Moodle's submission statuses map as follows: `submitted` → `submitted`; `draft
 
 - **Home, "Coming up in Moodle" / "בקרוב ב-Moodle":**
   - shown only when Moodle is connected;
-  - a window the student picks, like Moodle's own filter: "Overdue" (only what is late) or the next 7 days / 30 days / 3 months / 6 months plus anything late. Default 7 days; the choice is remembered on this device (`localStorage`), not in `tutorai.db`. The window only filters the saved rows: changing it does not call Moodle;
+  - a window the student picks, like Moodle's own filter: "Overdue" (only what is late) or the next 14 days / 30 days / 3 months / 6 months plus anything late. Default 14 days, as before the picker; a saved choice no longer offered falls back to it; the choice is remembered on this device (`localStorage`), not in `tutorai.db`. The window only filters the saved rows: changing it does not call Moodle;
   - at most 6, then "Show all";
-  - empty state names the window, e.g. "Nothing due in the next 7 days." or "Nothing overdue."
+  - empty state names the window, e.g. "Nothing due in the next two weeks." or "Nothing overdue."
   - a line with the time of the last check, and an "Update" button.
 - **Course page, "Assignments" / "מטלות":**
   - open items, then upcoming items not yet open ("Opens on …"), then a folded "Submitted and closed".

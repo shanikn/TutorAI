@@ -111,13 +111,14 @@ export const HOME_MAX = 6;
 
 /**
  * The home card's window, as in Moodle's own timeline filter: only what is late, or the next
- * 7 days / 30 days / 3 months / 6 months plus anything late.
+ * 14 days / 30 days / 3 months / 6 months plus anything late. 14 days is the default, as before
+ * the picker; a saved choice no longer offered (such as an earlier "7d") falls back to it.
  */
-export const COMING_UP_WINDOWS = ["overdue", "7d", "30d", "3m", "6m"] as const;
+export const COMING_UP_WINDOWS = ["overdue", "14d", "30d", "3m", "6m"] as const;
 export type ComingUpWindow = (typeof COMING_UP_WINDOWS)[number];
-export const DEFAULT_COMING_UP_WINDOW: ComingUpWindow = "7d";
+export const DEFAULT_COMING_UP_WINDOW: ComingUpWindow = "14d";
 /** Days ahead each window shows; `overdue` shows nothing ahead. All fit in the fetched `AHEAD_SECONDS`. */
-export const WINDOW_DAYS: Record<ComingUpWindow, number> = { overdue: 0, "7d": 7, "30d": 30, "3m": 90, "6m": 180 };
+export const WINDOW_DAYS: Record<ComingUpWindow, number> = { overdue: 0, "14d": 14, "30d": 30, "3m": 90, "6m": 180 };
 
 /** Kept per device (not in `tutorai.db`): two computers may want different views of the same folder. */
 const WINDOW_KEY = "tutorai.moodle.comingUpWindow";
@@ -153,8 +154,8 @@ export function windowLabel(w: ComingUpWindow): string {
   switch (w) {
     case "overdue":
       return t("באיחור", "Overdue");
-    case "7d":
-      return t("7 ימים", "7 days");
+    case "14d":
+      return t("14 ימים", "14 days");
     case "30d":
       return t("30 ימים", "30 days");
     case "3m":
@@ -169,8 +170,8 @@ export function nothingInWindow(w: ComingUpWindow): string {
   switch (w) {
     case "overdue":
       return t("אין מטלות באיחור.", "Nothing overdue.");
-    case "7d":
-      return t("אין מה להגיש ב-7 הימים הקרובים.", "Nothing due in the next 7 days.");
+    case "14d":
+      return t("אין מה להגיש בשבועיים הקרובים.", "Nothing due in the next two weeks.");
     case "30d":
       return t("אין מה להגיש ב-30 הימים הקרובים.", "Nothing due in the next 30 days.");
     case "3m":

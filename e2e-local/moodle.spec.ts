@@ -246,6 +246,20 @@ test("shows what is due and what is still to hand in, on the course and on Home"
   await expect(card.getByTestId("deadline-row").first()).toContainText("תרגיל 1");
   await expect(card.getByTestId("deadline-row").nth(1)).toContainText("מחר");
 
+  // The window, as in Moodle's filter: only what is late, remembered on this device.
+  const range = card.getByRole("combobox", { name: "טווח זמן" });
+  await expect(range).toContainText("14 ימים");
+  await range.click();
+  await page.getByRole("option", { name: "באיחור" }).click();
+  await expect(card.getByTestId("deadline-row")).toHaveCount(1);
+  await expect(card.getByTestId("deadline-row").first()).toContainText("תרגיל 1");
+  await page.reload();
+  await expect(card.getByRole("combobox", { name: "טווח זמן" })).toContainText("באיחור");
+  await expect(card.getByTestId("deadline-row")).toHaveCount(1);
+  await card.getByRole("combobox", { name: "טווח זמן" }).click();
+  await page.getByRole("option", { name: "14 ימים" }).click();
+  await expect(card.getByTestId("deadline-row")).toHaveCount(2);
+
   // Handed in on Moodle: gone from Home after an update.
   await mock({ submit: 502 });
   await card.getByRole("button", { name: "עדכון" }).click();

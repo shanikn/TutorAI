@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { Download } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Download, FolderOpen, Play } from "lucide-react";
 import type { MoodleFileRow } from "@tutorai/core";
-import { deliveryIdOf, videoKey } from "@tutorai/moodle";
+import { deliveryIdOf, safeName, videoFileName, videoKey } from "@tutorai/moodle";
 import { useEngine } from "../engine.ts";
 import { t } from "../i18n.tsx";
-import { localServer } from "../platform/local-server.ts";
+import { call, jsonInit, localServer } from "../platform/local-server.ts";
 import { moodleApi } from "../platform/moodle.ts";
 import { Button, ProgressBar } from "./components.tsx";
 import { moodleProblem } from "./Moodle.tsx";
@@ -22,10 +22,31 @@ type State = { kind: "idle" } | { kind: "confirm" } | { kind: "running"; receive
 
 const mb = (bytes: number) => `${Math.round(bytes / 1048576)}MB`;
 
+/** Where the server saves this recording's video (same rule as apps/local downloadVideo). */
+const videoPath = (courseId: number, row: MoodleFileRow) => `courses/${courseId}/recordings/${safeName(videoFileName(row.filename.replace(/\.md$/, ""), row.remote_modified))}`;
+/** The folder on this computer, written for people: the data folder plus the course's recordings folder. */
+const folderOnDisk = (path: string) => {
+  const root = (localServer()?.dataDir ?? "").replace(/[\\/]+$/, "");
+  const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
+  return [root, ...path.split("/").slice(0, -1)].filter(Boolean).join(sep) + sep;
+};
+const openRecording = (path: string, reveal: boolean) => call("/api/fs/open-recording", jsonInit("POST", { path, reveal }));
+
 export function VideoDownload({ courseId, row }: { courseId: number; row: MoodleFileRow }) {
   const engine = useEngine();
   const [state, setState] = useState<State>({ kind: "idle" });
   const id = deliveryIdOf(row.remote_key);
+  const path = videoPath(courseId, row);
+  // A video downloaded earlier is shown as saved, with Play, after any reload.
+  useEffect(() => {
+    let live = true;
+    call(`/api/fs/file?path=${encodeURIComponent(path)}`, { method: "HEAD" })
+      .then((r) => live && r.ok && setState((s) => (s.kind === "idle" ? { kind: "done", path } : s)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [path]);
   if (!id) return null;
 
   const start = async () => {
@@ -67,13 +88,25 @@ export function VideoDownload({ courseId, row }: { courseId: number; row: Moodle
         <span>{t(`מוריד… ${mb(state.received)}`, `Downloading… ${mb(state.received)}`)}{state.total ? ` / ${mb(state.total)}` : ""}</span>
       </div>
     );
-  if (state.kind === "done")
+  if (state.kind === "done") {
+    const file = state.path.split("/").pop() ?? "";
     return (
-      <span className="text-xs text-muted" dir="auto" title={state.path}>
-        {t("נשמר בתיקיית הנתונים · ", "Saved in your data folder · ")}
-        <span dir="ltr">{state.path}</span>
-      </span>
+      <div className="flex basis-full flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-xs text-muted">
+        <Button size="sm" onClick={() => void openRecording(state.path, false)} aria-label={t(`ניגון ${file}`, `Play ${file}`)}>
+          <Play size={13} />
+          {t("ניגון", "Play")}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => void openRecording(state.path, true)}>
+          <FolderOpen size={13} />
+          {t("הצגה בתיקייה", "Show in folder")}
+        </Button>
+        <span className="min-w-0 flex-1 break-all" dir="auto">
+          {t("נשמר רק במחשב שלך, בתיקייה: ", "Saved only on your computer, in: ")}
+          <span dir="ltr" className="font-mono text-[11px] text-ink">{folderOnDisk(state.path)}</span>
+        </span>
+      </div>
     );
+  }
   return (
     <div className="flex items-center gap-2">
       {state.kind === "error" && <span className="text-xs text-red-700">{state.problem}</span>}

@@ -27,6 +27,7 @@ import { paths } from "../paths.ts";
 import { rm } from "node:fs/promises";
 import { DataFolder, PathError, browse, prepareFolder } from "../fs/folder.ts";
 import { log } from "../log.ts";
+import { openPath } from "../open-path.ts";
 import type { Semaphore, Services } from "../providers/types.ts";
 import { HttpError, json, ndjson, readBody, readJson, send, type Route } from "./server.ts";
 import { BASE_HEADERS, type Security } from "./security.ts";
@@ -195,6 +196,21 @@ export function buildRoutes(ctx: AppContext): Route[] {
         const data = await f.read(relPath(url)).catch(fsError);
         if (!data) return json(res, 404, { error: "Not found" });
         send(res, 200, data, { "Content-Type": "application/octet-stream" });
+      },
+    },
+    {
+      // A downloaded lecture video (docs/rfc-panopto-video.md): play it in the computer's player, or show
+      // it in its folder. Only `courses/<id>/recordings/*.mp4`, nothing else in the data folder.
+      method: "POST",
+      path: "/api/fs/open-recording",
+      kind: "api",
+      handler: async (req, res) => {
+        if (!panoptoVideoEnabled()) return json(res, 404, { error: "Not found" });
+        const body = z.object({ path: z.string().max(600).regex(/^courses\/\d+\/recordings\/[^/\\]+\.mp4$/), reveal: z.boolean() }).parse(await readJson(req, 4096));
+        const f = await dataFolder();
+        if (!(await f.exists(body.path).catch(fsError))) return json(res, 404, { error: "Not found" });
+        openPath(await f.absolute(body.path).catch(fsError), body.reveal);
+        send(res, 204);
       },
     },
     {

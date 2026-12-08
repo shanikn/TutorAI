@@ -61,6 +61,11 @@ export class DataFolder {
     return abs;
   }
 
+  /** The absolute path of a file inside the folder (checked like every other access). */
+  absolute(rel: string): Promise<string> {
+    return this.resolve(rel);
+  }
+
   async read(rel: string): Promise<Buffer | null> {
     const abs = await this.resolve(rel);
     try {

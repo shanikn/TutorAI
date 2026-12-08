@@ -20,6 +20,9 @@ export const paths = (home = homedir()) => {
     moodle: join(dir, "moodle"),
     moodleInbox: join(dir, "moodle", "inbox"),
     moodleHandler: join(dir, "moodle", "handler.json"),
+    /** The Piazza session (owner-only): cookies only, never the password (docs/rfc-piazza.md D2). */
+    piazza: join(dir, "piazza"),
+    piazzaSession: join(dir, "piazza", "session.json"),
     logs: join(dir, "logs"),
     updates: join(dir, "updates"),
   };

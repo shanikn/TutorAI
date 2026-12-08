@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MoodleErrorKind, RemoteCourse, RemoteDeadline, RemoteFile } from "@tutorai/moodle";
+import { PiazzaCourse, PiazzaErrorKind } from "@tutorai/piazza";
 
 /**
  * The HTTP contract between TutorAI Local (apps/local) and the web app (apps/web).
@@ -54,7 +55,7 @@ export const Hello = z.object({
   platform: z.string(),
   arch: z.string(),
   dataDir: z.string(),
-  features: z.object({ claudeCode: z.boolean(), chatgpt: z.boolean(), moodle: z.boolean().default(false), panoptoVideo: z.boolean().default(false) }),
+  features: z.object({ claudeCode: z.boolean(), chatgpt: z.boolean(), moodle: z.boolean().default(false), panoptoVideo: z.boolean().default(false), piazza: z.boolean().default(false) }),
   /** Tests only: the server accepts a mock Moodle on 127.0.0.1 (docs/impl-moodle.md §3.4). */
   testMode: z.boolean().default(false),
 });
@@ -93,6 +94,8 @@ export const Settings = z.object({
   hybridSmart: z.enum(["claude", "claude-code", "chatgpt"]).optional(),
   /** Overrides the built-in default for the Moodle connection. Stored only when someone sets it. */
   moodleEnabled: z.boolean().optional(),
+  /** Overrides the built-in default for the Piazza connection (docs/rfc-piazza.md §8). */
+  piazzaEnabled: z.boolean().optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 export const SettingsPatch = Settings.partial();
@@ -264,3 +267,45 @@ export type MoodleDownloadEvent = z.infer<typeof MoodleDownloadEvent>;
 
 /** Request bodies on Moodle routes are small; the server refuses anything larger. */
 export const MOODLE_BODY_LIMIT = 256 * 1024;
+
+/* ---------------- Piazza (docs/rfc-piazza.md §8) ---------------- */
+
+export const PiazzaStatus = z.object({
+  connection: z.object({ name: z.string(), connectedAt: z.string() }).nullable(),
+  /** True when Piazza ended the session since the last sign-in (the saved session was deleted). */
+  ended: z.boolean(),
+});
+export type PiazzaStatus = z.infer<typeof PiazzaStatus>;
+
+/** The password is sent once to piazza.com and kept nowhere (D1). */
+export const PiazzaConnectRequest = z.object({ email: z.string().min(3).max(320), password: z.string().min(1).max(500) });
+export const PiazzaConnectResult = z.discriminatedUnion("ok", [z.object({ ok: z.literal(true) }), z.object({ ok: z.literal(false), kind: PiazzaErrorKind })]);
+export type PiazzaConnectResult = z.infer<typeof PiazzaConnectResult>;
+
+export const PiazzaCourses = z.object({ courses: z.array(PiazzaCourse) });
+export type PiazzaCourses = z.infer<typeof PiazzaCourses>;
+
+/** The same shape as MoodleContents, so the shared file list shows it unchanged. */
+export const PiazzaContents = MoodleContents;
+export type PiazzaContents = MoodleContents;
+
+export const PiazzaNetworkId = z.string().regex(/^[A-Za-z0-9]{1,40}$/);
+
+export const PiazzaDownloadRequest = z.object({
+  network: PiazzaNetworkId,
+  key: z.string().max(600),
+  courseId: z.number().int().positive(),
+  knownHashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(5000),
+});
+export type PiazzaDownloadRequest = z.infer<typeof PiazzaDownloadRequest>;
+
+export const PiazzaDownloadEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("progress"), received: z.number(), total: z.number().nullable() }),
+  z.object({ type: z.literal("done"), path: z.string(), hash: z.string(), size: z.number(), name: z.string() }),
+  z.object({ type: z.literal("duplicate"), hash: z.string() }),
+  z.object({ type: z.literal("error"), kind: PiazzaErrorKind }),
+]);
+export type PiazzaDownloadEvent = z.infer<typeof PiazzaDownloadEvent>;
+
+/** Request bodies on Piazza routes are small; the server refuses anything larger. */
+export const PIAZZA_BODY_LIMIT = 16 * 1024;

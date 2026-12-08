@@ -12,16 +12,23 @@ import {
   MoodlePasteRequest,
   MoodleResolveRequest,
   MoodleStartRequest,
+  PIAZZA_BODY_LIMIT,
+  PiazzaConnectRequest,
+  PiazzaDownloadRequest,
+  PiazzaNetworkId,
   SettingsPatch,
   type Hello,
   type InstallEvent,
   type LLMEvent,
   type MoodleDownloadEvent,
+  type PiazzaDownloadEvent,
   type UpdateStatus,
 } from "@tutorai/local-api";
 import { MoodleError } from "@tutorai/moodle";
+import { PiazzaError } from "@tutorai/piazza";
 import { z } from "zod";
 import { panoptoVideoEnabled, type MoodleService } from "../moodle/index.ts";
+import type { PiazzaService } from "../piazza/index.ts";
 import { loadSettings, resetSettingsCache, saveSettings, writePrivate } from "../config.ts";
 import { paths } from "../paths.ts";
 import { rm } from "node:fs/promises";
@@ -42,6 +49,7 @@ export interface AppContext {
   security: Security;
   services: Services;
   moodle: MoodleService;
+  piazza: PiazzaService;
   semaphore: Semaphore;
   updater: Updater;
   /** Counts work that must keep the server alive (model calls, installs). */
@@ -91,8 +99,18 @@ const moodleError = (e: unknown): never => {
   throw e;
 };
 
+/** Piazza failures leave as a status and a kind, like Moodle's. */
+const piazzaError = (e: unknown): never => {
+  if (e instanceof PiazzaError) throw new HttpError(e.kind === "not_listed" ? 400 : e.kind === "auth" ? 401 : 502, e.message, e.kind);
+  throw e;
+};
+
 export function buildRoutes(ctx: AppContext): Route[] {
-  const { security, services, moodle } = ctx;
+  const { security, services, moodle, piazza } = ctx;
+  const piazzaOn = async () => {
+    if (!(await piazza.enabled())) throw new HttpError(403, "The Piazza connection is turned off", "unavailable");
+  };
+  const piazzaBody = (req: IncomingMessage) => readJson(req, PIAZZA_BODY_LIMIT);
   const moodleOn = async () => {
     if (!(await moodle.enabled())) throw new HttpError(403, "The Moodle connection is turned off", "unavailable");
   };
@@ -146,6 +164,7 @@ export function buildRoutes(ctx: AppContext): Route[] {
               resetSettingsCache();
               await rm(paths().chatgpt, { recursive: true, force: true });
               await moodle.reset();
+              await piazza.reset();
               send(res, 204);
             },
           },
@@ -165,7 +184,7 @@ export function buildRoutes(ctx: AppContext): Route[] {
           platform: process.platform,
           arch: process.arch,
           dataDir: s.dataDir,
-          features: { claudeCode: s.claudeCodeEnabled, chatgpt: true, moodle: await moodle.enabled(), panoptoVideo: panoptoVideoEnabled() },
+          features: { claudeCode: s.claudeCodeEnabled, chatgpt: true, moodle: await moodle.enabled(), panoptoVideo: panoptoVideoEnabled(), piazza: await piazza.enabled() },
           testMode: moodle.testMode(),
         };
         json(res, 200, hello);
@@ -521,6 +540,84 @@ export function buildRoutes(ctx: AppContext): Route[] {
         const parsed = MoodleLinkRequest.safeParse(await readJson(req, MOODLE_BODY_LIMIT).catch(() => null));
         if (parsed.success && (await moodle.enabled())) await moodle.link(parsed.data.link);
         send(res, 204);
+      },
+    },
+
+    /* ---------- Piazza (docs/rfc-piazza.md §8) ---------- */
+    {
+      method: "GET",
+      path: "/api/piazza/status",
+      kind: "api",
+      handler: async (_req, res) => {
+        await piazzaOn();
+        json(res, 200, await piazza.status());
+      },
+    },
+    {
+      method: "POST",
+      path: "/api/piazza/connect",
+      kind: "api",
+      handler: async (req, res) => {
+        await piazzaOn();
+        const { email, password } = PiazzaConnectRequest.parse(await piazzaBody(req));
+        json(res, 200, await piazza.connect(email, password));
+      },
+    },
+    {
+      method: "POST",
+      path: "/api/piazza/disconnect",
+      kind: "api",
+      handler: async (_req, res) => {
+        await piazzaOn();
+        await piazza.disconnect();
+        send(res, 204);
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/piazza/courses",
+      kind: "api",
+      handler: async (_req, res) => {
+        await piazzaOn();
+        json(res, 200, { courses: await piazza.courses().catch(piazzaError) });
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/piazza/contents",
+      kind: "api",
+      handler: async (_req, res, url) => {
+        await piazzaOn();
+        const network = PiazzaNetworkId.parse(url.searchParams.get("network"));
+        json(res, 200, await piazza.contents(network, url.searchParams.get("fresh") === "1").catch(piazzaError));
+      },
+    },
+    {
+      method: "POST",
+      path: "/api/piazza/download",
+      kind: "api",
+      handler: async (req, res) => {
+        await piazzaOn();
+        const request = PiazzaDownloadRequest.parse(await piazzaBody(req));
+        const ctrl = abortOnClose(req, res);
+        const write = ndjson(res);
+        let done = false;
+        const emit = (e: PiazzaDownloadEvent) => {
+          if (done) return;
+          if (e.type !== "progress") done = true;
+          write(e);
+        };
+        ctx.busy.inc();
+        try {
+          await piazza.download(request, emit, ctrl.signal);
+          if (!done) emit({ type: "error", kind: "other" });
+        } catch (e) {
+          log("error", `piazza download route: ${e instanceof Error ? e.name : "error"}`);
+          emit({ type: "error", kind: "other" });
+        } finally {
+          ctx.busy.dec();
+          res.end();
+        }
       },
     },
 

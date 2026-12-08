@@ -12,6 +12,7 @@ import { createHttpServer, listen } from "./http/server.ts";
 import { StaticFiles } from "./http/static.ts";
 import { log } from "./log.ts";
 import { createMoodle, type MoodleService } from "./moodle/index.ts";
+import { createPiazza, type PiazzaService } from "./piazza/index.ts";
 import { installNetPolicy } from "./net.ts";
 import { paths } from "./paths.ts";
 import { createChatgpt } from "./providers/chatgpt/index.ts";
@@ -47,6 +48,7 @@ export interface ServeOptions {
   strictPort?: boolean;
   services?: Services;
   moodle?: MoodleService;
+  piazza?: PiazzaService;
 }
 
 export interface Running {
@@ -105,6 +107,7 @@ export async function serve(opts: ServeOptions = {}): Promise<Running> {
   const security = new Security(await sessionKey(), opts.port ?? DEFAULT_PORT);
   const services: Services = opts.services ?? { claudeCode: createClaudeCode(), chatgpt: createChatgpt(), settings: loadSettings };
   const moodle = opts.moodle ?? createMoodle({ version: VERSION, handlerCommand: handlerCommand() });
+  const piazza = opts.piazza ?? createPiazza({ version: VERSION });
   /** Runs first on every way out: the Moodle sign-in handler must not outlive the server. */
   const beforeExit = () => moodle.cleanup(true).catch((e) => log("warn", `moodle cleanup: ${(e as Error).message}`));
   let busy = 0;
@@ -151,6 +154,7 @@ export async function serve(opts: ServeOptions = {}): Promise<Running> {
     security,
     services,
     moodle,
+    piazza,
     semaphore: new Semaphore(2),
     updater,
     busy: { inc: () => busy++, dec: () => busy-- },

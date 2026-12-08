@@ -15,6 +15,8 @@ export function redact(text: string): string {
     .replace(/("?(?:wstoken|privatetoken|token|password)"?\s*[:=]\s*"?)[^"&\s,}]+/gi, "$1[redacted]")
     // Panopto (docs/rfc-panopto.md §9): the signed launch and the session cookie.
     .replace(/("?(?:oauth_signature|oauth_nonce|\.ASPXAUTH|ASP\.NET_SessionId)"?\s*[:=]\s*"?)[^"&\s,;}]+/gi, "$1[redacted]")
+    // Piazza (docs/rfc-piazza.md §5): session cookies, the CSRF header and the login password.
+    .replace(/("?(?:session_id|piazza_session|last_piaz_user|AWSALB|AWSALBCORS|CSRF-Token|pass)"?\s*[:=]\s*"?)[^"&\s,;}]+/gi, "$1[redacted]")
     .replace(/sk-ant-[\w-]+/g, "[key]")
     .replace(/sk-[\w-]{16,}/g, "[key]");
 }

@@ -36,6 +36,14 @@ export function moodleTransport(): typeof fetch {
   return unguarded ?? globalThis.fetch;
 }
 
+/**
+ * The fetch without the host list above. For `piazza/http.ts` ONLY (a test pins that): that file
+ * allows `piazza.com` and nothing else, on a short list of paths (docs/rfc-piazza.md §5).
+ */
+export function piazzaTransport(): typeof fetch {
+  return unguarded ?? globalThis.fetch;
+}
+
 /** Wraps the global fetch once, at startup. */
 export function installNetPolicy() {
   const original = globalThis.fetch;

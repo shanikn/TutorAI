@@ -92,7 +92,8 @@ export async function ensureLaunchLink(deps: LinkDeps = {}): Promise<boolean> {
   const d: Required<LinkDeps> = {
     platform: deps.platform ?? process.platform,
     run: deps.run ?? run,
-    launchers: deps.launchers ?? launchers(),
+    // Windows registers the link without the icons, so don't look up its Desktop on every start.
+    launchers: deps.launchers ?? ((deps.platform ?? process.platform) === "win32" ? [] : launchers()),
     binary: deps.binary ?? installedBinary(),
     exists: deps.exists ?? existsSync,
     read: deps.read ?? ((p) => readFile(p, "utf8")),

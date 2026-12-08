@@ -79,7 +79,9 @@ export function defaultNetworks(): MockNetwork[] {
   ];
 }
 
-export async function startMockPiazza(networks = defaultNetworks()): Promise<MockPiazza> {
+/** `initial` makes the networks again when the E2E resets the mock. */
+export async function startMockPiazza(initial: () => MockNetwork[] = defaultNetworks): Promise<MockPiazza> {
+  let networks = initial();
   const email = "student@example.edu";
   const password = "correct horse battery";
   const sessions = new Map<string, { authed: boolean; current?: string }>();
@@ -89,6 +91,24 @@ export async function startMockPiazza(networks = defaultNetworks()): Promise<Moc
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const body = await readBody(req);
+    if (req.method === "POST" && url.pathname === "/__mock") {
+      // The E2E drives the mock from another process; not recorded as a request to Piazza.
+      const cmd = JSON.parse(body || "{}") as { reset?: boolean; expire?: boolean; addResource?: { network: string; resource: Omit<MockResource, "body"> & { base64: string } } };
+      if (cmd.reset) {
+        networks = initial();
+        mock.networks = networks;
+        sessions.clear();
+        expired = false;
+        requests.length = 0;
+      }
+      if (cmd.expire) expired = true;
+      if (cmd.addResource) {
+        const { base64, ...r } = cmd.addResource.resource;
+        networks.find((n) => n.id === cmd.addResource!.network)?.resources.push({ ...r, body: Buffer.from(base64, "base64") });
+      }
+      res.writeHead(204).end();
+      return;
+    }
     const cookies = parseCookies(req.headers.cookie);
     requests.push({ method: req.method ?? "", path: url.pathname + url.search, cookie: req.headers.cookie ?? "", csrf: String(req.headers["csrf-token"] ?? ""), userAgent: String(req.headers["user-agent"] ?? ""), body });
     const set: string[] = [`AWSALB=${randomBytes(6).toString("hex")}; Max-Age=604800; Path=/`];
@@ -172,7 +192,7 @@ export async function startMockPiazza(networks = defaultNetworks()): Promise<Moc
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   const port = (server.address() as { port: number }).port;
-  return {
+  const mock: MockPiazza = {
     base: `http://127.0.0.1:${port}`,
     email,
     password,
@@ -184,4 +204,5 @@ export async function startMockPiazza(networks = defaultNetworks()): Promise<Moc
       server.closeAllConnections();
     }),
   };
+  return mock;
 }

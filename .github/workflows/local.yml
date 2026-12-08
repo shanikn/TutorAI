@@ -5,6 +5,7 @@ on:
       - "apps/local/**"
       - "packages/local-api/**"
       - "packages/moodle/**"
+      - "packages/piazza/**"
       - "apps/web/**"
       - "packages/core/**"
       - "e2e-local/**"

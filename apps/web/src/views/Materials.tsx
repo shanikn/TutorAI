@@ -75,6 +75,7 @@ export function Materials({ courseId }: { courseId: number }) {
         </Alert>
       )}
       <MoodleStrip courseId={courseId} />
+      <MoodleStrip courseId={courseId} provider="piazza" />
       <MoodleAssignments courseId={courseId} />
       <div
         onDragOver={(e) => {

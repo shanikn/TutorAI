@@ -10,6 +10,7 @@ import { ModelPicker } from "../ui/ModelPicker.tsx";
 import { priceOf } from "../platform/models.ts";
 import { LocalComputerRows } from "../ui/LocalComputer.tsx";
 import { MoodleSettingsRows } from "../ui/Moodle.tsx";
+import { PiazzaSettingsRows } from "../ui/Piazza.tsx";
 import { ApiKeyForm } from "../ui/ApiKey.tsx";
 import { Alert, Badge, Button, Row, Tabs, errorMessage } from "../ui/components.tsx";
 import { fmtTime, switchLanguage, t, useLanguage } from "../i18n.tsx";
@@ -215,6 +216,7 @@ export function Settings() {
           )}
           {local && <LocalComputerRows folderLabel={engine.root.files.label} />}
           {local && <MoodleSettingsRows />}
+          {local && <PiazzaSettingsRows />}
           {!local && <Row
             title={t("מיקום השמירה", "Storage location")}
             desc={

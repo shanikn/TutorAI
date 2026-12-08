@@ -127,6 +127,7 @@ export function Home({ onNewCourse }: { onNewCourse: () => void }) {
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <MoodleHomeButton />
+            <MoodleHomeButton provider="piazza" />
             <Button size="sm" variant="secondary" onClick={onNewCourse}>
               <Plus size={14} /> {t("קורס חדש", "New course")}
             </Button>

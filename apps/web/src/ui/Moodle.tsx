@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, GraduationCap } from "lucide-react";
 import type { MoodleCandidate, MoodleConnection, MoodleInstitutions, MoodleStart, MoodleStatus } from "@tutorai/local-api";
-import { isSafeLaunchUrl, type RemoteCourse } from "@tutorai/moodle";
+import { isSafeLaunchUrl } from "@tutorai/moodle";
 import { useEngine } from "../engine.ts";
 import { fmtDate, getLanguage, t } from "../i18n.tsx";
-import { errorKindOf, linkNewCourse } from "../moodle/sync.ts";
+import { errorKindOf } from "../moodle/sync.ts";
 import { localServer } from "../platform/local-server.ts";
 import { moodleApi, moodleAvailable, moodleTestMode } from "../platform/moodle.ts";
 import { go, href } from "../router.ts";
 import { Alert, Badge, Button, Field, Modal, Row, Spinner, inputClass } from "./components.tsx";
 import { InstallLocal } from "./InstallLocal.tsx";
 import { Select } from "./Select.tsx";
+import { providers, type ProviderId, type RemoteCourseItem } from "./provider.tsx";
 
 /**
  * Connecting to Moodle (docs/rfc-moodle.md §10): pick the institution, sign in on its own page,
@@ -400,11 +401,12 @@ export function MoodleConnect({ open, onClose, onConnected, institutionId }: { o
   );
 }
 
-/** The student's Moodle courses: pick which to bring in, or one to link to an existing course. */
-export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onNeedSignIn }: { open: boolean; onClose: () => void; site: string; siteName?: string; linkCourseId?: number; onNeedSignIn: () => void }) {
+/** The student's Moodle (or Piazza) courses: pick which to bring in, or one to link to an existing course. */
+export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onNeedSignIn, provider = "moodle" }: { open: boolean; onClose: () => void; site: string; siteName?: string; linkCourseId?: number; onNeedSignIn: () => void; provider?: ProviderId }) {
   const engine = useEngine();
-  const [courses, setCourses] = useState<RemoteCourse[] | null>(null);
-  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const p = providers[provider];
+  const [courses, setCourses] = useState<RemoteCourseItem[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [problem, setProblem] = useState<string | null>(null);
   const [needSignIn, setNeedSignIn] = useState(false);
 
@@ -414,17 +416,14 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
     setPicked(new Set());
     setProblem(null);
     setNeedSignIn(false);
-    void moodleApi.courses(site, lang()).then(
-      (list) => setCourses([...list].sort((a, b) => Number(a.hidden) - Number(b.hidden) || (b.lastaccess ?? 0) - (a.lastaccess ?? 0))),
-      (e) => {
-        const kind = errorKindOf(e);
-        setNeedSignIn(kind === "auth");
-        setProblem(moodleProblem(kind));
-      },
-    );
-  }, [open, site]);
+    void p.courses(site).then(setCourses, (e) => {
+      const kind = p.errorKindOf(e);
+      setNeedSignIn(kind === "auth");
+      setProblem(p.problem(kind));
+    });
+  }, [open, site, p]);
 
-  const toggle = (id: number) =>
+  const toggle = (id: string) =>
     setPicked((p) => {
       const n = new Set(linkCourseId ? [] : p);
       if (p.has(id)) n.delete(id);
@@ -437,35 +436,41 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
     if (!chosen.length) return;
     let first: number;
     if (linkCourseId) {
-      engine.store.linkMoodle(linkCourseId, site, chosen[0].id, chosen[0].displayname);
+      p.linkExisting(engine.store, linkCourseId, site, chosen[0]);
       first = linkCourseId;
-    } else first = chosen.map((c) => linkNewCourse(engine.store, site, c))[0];
+    } else first = chosen.map((c) => p.linkNew(engine.store, site, c))[0];
     onClose();
     go(href.course(first, "materials"));
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={linkCourseId ? t("קישור לקורס ב-Moodle", "Link to a Moodle course") : t("ייבוא קורסים מ-Moodle", "Import courses from Moodle")}>
-      <div className="space-y-4" data-testid="moodle-courses">
+    <Modal open={open} onClose={onClose} title={linkCourseId ? t(`קישור לקורס ב-${p.name}`, `Link to a ${p.name} course`) : t(`ייבוא קורסים מ-${p.name}`, `Import courses from ${p.name}`)}>
+      <div className="space-y-4" data-testid={`${p.id}-courses`}>
         {problem && <Alert kind="warn">{problem}</Alert>}
         {needSignIn && (
           <Button className="w-full" onClick={onNeedSignIn}>
-            {t("התחברות מחדש ל-Moodle", "Sign in to Moodle again")}
+            {t(`התחברות מחדש ל-${p.name}`, `Sign in to ${p.name} again`)}
           </Button>
         )}
         {!courses && !problem && <Spinner label={t("טוען את הקורסים שלכם…", "Loading your courses…")} />}
-        {courses && courses.length === 0 && <p className="text-sm text-muted">{t("לא נמצאו קורסים בחשבון הזה. אם זו תחילת שנה, ייתכן שהקורסים נמצאים באתר של השנה הקודמת או הבאה.", "No courses were found for this account. Around the start of a year, your courses may be on last year's or next year's site.")}</p>}
+        {courses && courses.length === 0 && (
+          <p className="text-sm text-muted">
+            {p.extras.otherSites
+              ? t("לא נמצאו קורסים בחשבון הזה. אם זו תחילת שנה, ייתכן שהקורסים נמצאים באתר של השנה הקודמת או הבאה.", "No courses were found for this account. Around the start of a year, your courses may be on last year's or next year's site.")
+              : t(`לא נמצאו קורסים בחשבון ה-${p.name} הזה.`, `No courses were found for this ${p.name} account.`)}
+          </p>
+        )}
         {courses && courses.length > 0 && (
           <>
             <ul className="max-h-[50vh] space-y-1 overflow-y-auto">
               {courses.map((c) => {
-                const linked = engine.store.moodleLinkFor(site, c.id);
+                const linked = p.linkedTo(engine.store, site, c);
                 return (
                   <li key={c.id}>
                     <label className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 hover:bg-hover ${c.hidden ? "opacity-60" : ""}`}>
-                      <input type={linkCourseId ? "radio" : "checkbox"} name="moodle-course" checked={picked.has(c.id)} disabled={!!linked} onChange={() => toggle(c.id)} />
+                      <input type={linkCourseId ? "radio" : "checkbox"} name={`${p.id}-course`} checked={picked.has(c.id)} disabled={linked} onChange={() => toggle(c.id)} />
                       <span className="min-w-0 flex-1 break-words text-sm" dir="auto">
-                        {c.displayname}
+                        {c.name}
                       </span>
                       {linked && <Badge color="green">{t("כבר מקושר", "Already linked")}</Badge>}
                     </label>
@@ -479,7 +484,7 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
             {!linkCourseId && <p className="text-xs text-muted">{t("בשלב הבא תבחרו אילו קבצים לייבא מכל קורס.", "Next you choose which files to import from each course.")}</p>}
           </>
         )}
-        {courses && (
+        {courses && p.extras.otherSites && (
           <p className="text-xs text-muted">
             {siteName ? t(`הקורסים מ-${siteName}. `, `Courses from ${siteName}. `) : ""}
             <button type="button" className="cursor-pointer underline" onClick={onNeedSignIn}>
@@ -496,7 +501,8 @@ export function MoodleCourses({ open, onClose, site, siteName, linkCourseId, onN
  * One entry point for both dialogs: connect if needed, then pick courses. `linkCourseId` links an
  * existing course instead of creating new ones.
  */
-export function MoodleFlow({ open, onClose, linkCourseId, signInFirst }: { open: boolean; onClose: () => void; linkCourseId?: number; signInFirst?: boolean }) {
+export function MoodleFlow({ open, onClose, linkCourseId, signInFirst, provider = "moodle" }: { open: boolean; onClose: () => void; linkCourseId?: number; signInFirst?: boolean; provider?: ProviderId }) {
+  const p = providers[provider];
   const [site, setSite] = useState<string | null>(null);
   const [siteName, setSiteName] = useState<string | undefined>(undefined);
   const [connecting, setConnecting] = useState(false);
@@ -506,9 +512,8 @@ export function MoodleFlow({ open, onClose, linkCourseId, signInFirst }: { open:
     setSite(null);
     setConnecting(false);
     if (signInFirst) return setConnecting(true);
-    void moodleApi.status().then(
-      (s) => {
-        const live = liveConnection(s);
+    void p.connection().then(
+      (live) => {
         if (live) {
           setSite(live.site);
           setSiteName(live.siteName);
@@ -516,12 +521,12 @@ export function MoodleFlow({ open, onClose, linkCourseId, signInFirst }: { open:
       },
       () => setConnecting(true),
     );
-  }, [open, signInFirst]);
+  }, [open, signInFirst, p]);
 
   if (!open) return null;
   return (
     <>
-      <MoodleConnect
+      <p.Connect
         open={connecting}
         onClose={() => {
           setConnecting(false);
@@ -535,6 +540,7 @@ export function MoodleFlow({ open, onClose, linkCourseId, signInFirst }: { open:
         }}
       />
       <MoodleCourses
+        provider={provider}
         open={!!site && !connecting}
         site={site ?? ""}
         siteName={siteName}
@@ -553,21 +559,24 @@ export function MoodleFlow({ open, onClose, linkCourseId, signInFirst }: { open:
  * "Import from Moodle" (Home and the sidebar). On the website it explains that this needs TutorAI on the computer.
  * `trigger` renders a different opener (the sidebar's nav item) instead of the default button.
  */
-export function MoodleHomeButton({ trigger }: { trigger?: (open: () => void) => ReactNode } = {}) {
+export function MoodleHomeButton({ trigger, provider = "moodle" }: { trigger?: (open: () => void) => ReactNode; provider?: ProviderId } = {}) {
   const [open, setOpen] = useState(false);
+  const p = providers[provider];
   const local = localServer();
-  if (local && !moodleAvailable()) return null;
+  if (local && !p.available()) return null;
+  // Piazza needs TutorAI on the computer; on the website only the Moodle button explains how to get it.
+  if (!local && provider !== "moodle") return null;
   return (
     <>
       {trigger ? (
         trigger(() => setOpen(true))
       ) : (
         <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-          <GraduationCap size={14} /> {t("ייבוא מ-Moodle", "Import from Moodle")}
+          <GraduationCap size={14} /> {t(`ייבוא מ-${p.name}`, `Import from ${p.name}`)}
         </Button>
       )}
       {local ? (
-        <MoodleFlow open={open} onClose={() => setOpen(false)} />
+        <MoodleFlow provider={provider} open={open} onClose={() => setOpen(false)} />
       ) : (
         <Modal open={open} onClose={() => setOpen(false)} title={t("ייבוא מ-Moodle", "Import from Moodle")}>
           <div className="space-y-4">

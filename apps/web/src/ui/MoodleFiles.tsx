@@ -5,10 +5,10 @@ import type { MoodleContents } from "@tutorai/local-api";
 import { isNew, isRecordingKey } from "@tutorai/moodle";
 import { useEngine } from "../engine.ts";
 import { fmtDate, fmtTime, t } from "../i18n.tsx";
-import { dismissNew, errorKindOf, guessKind, refreshCourse, shouldRefresh, type ImportOutcome } from "../moodle/sync.ts";
-import { moodleAvailable } from "../platform/moodle.ts";
+import { guessKind } from "../moodle/sync.ts";
 import { Alert, Badge, Button, Card, ProgressBar, Spinner } from "./components.tsx";
-import { MoodleFlow, liveConnection, moodleProblem, useMoodleStatus } from "./Moodle.tsx";
+import { MoodleFlow } from "./Moodle.tsx";
+import { providers, type ProviderId, type ProviderOutcome } from "./provider.tsx";
 import { Select } from "./Select.tsx";
 import { VideoDownload, videoDownloadAvailable } from "./MoodleVideo.tsx";
 
@@ -26,12 +26,12 @@ const recordingLine = (r: MoodleFileRow) =>
 /** Hebrew "and": "ו-" before a number, "ו" before a word. */
 const andHe = (parts: string[]) => parts.reduce((a, p) => (a ? `${a} ${/^\d/.test(p) ? "ו-" : "ו"}${p}` : p), "");
 /** "3 new files and 2 new recordings in Moodle", or just one of them. */
-function newLine(rows: MoodleFileRow[]): string {
+function newLine(rows: MoodleFileRow[], site: string): string {
   const recs = rows.filter(isRecording).length;
   const files = rows.length - recs;
   const he = andHe([files ? (files === 1 ? "קובץ חדש אחד" : `${files} קבצים חדשים`) : "", recs ? (recs === 1 ? "הקלטה חדשה אחת" : `${recs} הקלטות חדשות`) : ""].filter(Boolean));
   const en = [files ? `${files} new ${files === 1 ? "file" : "files"}` : "", recs ? `${recs} new ${recs === 1 ? "recording" : "recordings"}` : ""].filter(Boolean).join(" and ");
-  return t(`${he} ב-Moodle`, `${en} in Moodle`);
+  return t(`${he} ב-${site}`, `${en} in ${site}`);
 }
 /** "Import 2 files and 3 transcripts (4.1MB)". */
 function importLabel(chosen: MoodleFileRow[]): string {
@@ -40,27 +40,30 @@ function importLabel(chosen: MoodleFileRow[]): string {
   const size = chosen.filter((r) => !isRecording(r)).reduce((a, r) => a + r.size, 0);
   const he = andHe([files ? (files === 1 ? "קובץ אחד" : `${files} קבצים`) : "", recs ? (recs === 1 ? "תמלול אחד" : `${recs} תמלולים`) : ""].filter(Boolean));
   const en = [files ? `${files} ${files === 1 ? "file" : "files"}` : "", recs ? `${recs} ${recs === 1 ? "transcript" : "transcripts"}` : ""].filter(Boolean).join(" and ");
-  const tail = files ? ` (${mb(size)})` : "";
+  // Piazza doesn't list sizes before the download.
+  const tail = files && size ? ` (${mb(size)})` : "";
   return t(`ייבוא ${he}${tail}`, `Import ${en}${tail}`);
 }
-/** A file the student can tick: never imported, updated in Moodle, or failed last time. */
+/** A file the student can tick: never imported, updated in Moodle (or Piazza), or failed last time. */
 const selectable = (r: MoodleFileRow) => r.present && (r.state === "new" || r.state === "failed" || r.state === "skipped" || (r.state === "imported" && r.changed));
 
-function otherLine(other: MoodleContents["other"], panoptoActivities = 0): string | null {
+function otherLine(other: MoodleContents["other"], panoptoActivities = 0, site = "Moodle"): string | null {
   const parts: string[] = [];
   // Panopto activities are listed above as recordings, not counted here.
   const tools = Math.max(0, Object.values(other.notImportable).reduce((a, n) => a + n, 0) - panoptoActivities);
   if (tools) parts.push(t(tools === 1 ? "פעילות אחת שאינה קובץ (כלי חיצוני, הקלטה, בוחן)" : `${tools} פעילויות שאינן קבצים (כלים חיצוניים, הקלטות, בחנים)`, `${tools} ${tools === 1 ? "activity that isn't a file" : "activities that aren't files"} (external tools, recordings, quizzes)`));
   if (other.textPages) parts.push(t(other.textPages === 1 ? "דף טקסט אחד" : `${other.textPages} דפי טקסט`, `${other.textPages} text ${other.textPages === 1 ? "page" : "pages"}`));
   if (other.links) parts.push(t(other.links === 1 ? "קישור אחד" : `${other.links} קישורים`, `${other.links} ${other.links === 1 ? "link" : "links"}`));
-  if (other.external) parts.push(t(other.external === 1 ? "קובץ אחד שמאוחסן מחוץ ל-Moodle" : `${other.external} קבצים שמאוחסנים מחוץ ל-Moodle`, `${other.external} ${other.external === 1 ? "file" : "files"} stored outside Moodle`));
+  if (other.external) parts.push(t(other.external === 1 ? `קובץ אחד שמאוחסן מחוץ ל-${site}` : `${other.external} קבצים שמאוחסנים מחוץ ל-${site}`, `${other.external} ${other.external === 1 ? "file" : "files"} stored outside ${site}`));
   return parts.length ? t(`נמצאו גם, ואי אפשר לייבא: ${parts.join(", ")}.`, `Also found, and can't be imported: ${parts.join(", ")}.`) : null;
 }
 
-export function MoodleStrip({ courseId }: { courseId: number }) {
+/** `provider` picks the site: Moodle (the default) or Piazza (docs/rfc-piazza.md §7). */
+export function MoodleStrip({ courseId, provider = "moodle" }: { courseId: number; provider?: ProviderId }) {
   const engine = useEngine();
-  const link = engine.store.moodleLink(courseId);
-  const { status, reload } = useMoodleStatus(moodleAvailable());
+  const p = providers[provider];
+  const link = p.link(engine.store, courseId);
+  const { connected, checked, reload } = p.useConnected(link);
   const [flow, setFlow] = useState<"link" | "signin" | null>(null);
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -70,35 +73,32 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
   const [other, setOther] = useState<MoodleContents["other"] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [kinds, setKinds] = useState<Map<number, Source["kind"]>>(new Map());
-  const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
+  const [outcome, setOutcome] = useState<ProviderOutcome | null>(null);
   // Kept by the engine, so an import started before a tab switch is still shown as running.
-  const progress = engine.moodleImports.get(courseId);
+  const progress = p.progress(engine, courseId);
   const importing = !!progress;
 
-  const rows = link ? engine.store.moodleFiles(courseId) : [];
+  const rows = link ? p.files(engine.store, courseId) : [];
   const fresh = rows.filter(isNew);
-  const connected = !!link && !!liveConnection(status, link.site);
-  const needsSignIn = !!link && !!status && !connected;
+  const needsSignIn = !!link && checked && !connected;
 
   const check = async (auto = false) => {
     setChecking(true);
     setProblem(null);
     try {
-      const contents = await refreshCourse(engine.moodleSync, courseId, true);
-      // "Check Moodle now" also checks deadlines (docs/rfc-moodle-deadlines.md §6).
-      if (!auto) void engine.refreshDeadlines(true);
+      const contents = await p.refresh(engine, courseId, auto);
       setOther(contents.other);
-      setRecordingsProblem(contents.recordingsProblem ? moodleProblem(contents.recordingsProblem) : null);
-      const now = engine.store.moodleFiles(courseId);
+      setRecordingsProblem(contents.recordingsProblem ? p.problem(contents.recordingsProblem) : null);
+      const now = p.files(engine.store, courseId);
       // First look at a course: open the list with every importable file ticked.
       if (now.some(isNew)) {
         setOpen(true);
         setSelected(new Set(now.filter(isNew).map((r) => r.id)));
       } else if (!auto) setOpen(true);
     } catch (e) {
-      const kind = errorKindOf(e);
-      if (kind === "auth") void reload();
-      else setProblem(moodleProblem(kind));
+      const kind = p.errorKindOf(e);
+      if (kind === "auth") reload();
+      else setProblem(p.problem(kind));
     } finally {
       setChecking(false);
     }
@@ -106,9 +106,9 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
 
   // Look at Moodle when the tab opens, if the last look is older than six hours. Never downloads.
   useEffect(() => {
-    if (link && connected && shouldRefresh(link)) void check(true);
+    if (link && connected && p.shouldRefresh(link)) void check(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId, connected, link?.site, link?.remote_course_id]);
+  }, [courseId, connected, link?.site, link?.remote_name, provider]);
 
   const visible = useMemo(() => (showAll ? rows.filter((r) => r.present) : rows.filter((r) => selectable(r) && r.state !== "skipped")), [rows, showAll]);
   const sections = useMemo(() => {
@@ -117,20 +117,20 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
     return [...map];
   }, [visible]);
 
-  if (!moodleAvailable()) return null;
+  if (!p.available()) return null;
 
   if (!link)
     return (
       <>
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.08] bg-white px-4 py-3" data-testid="moodle-strip">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.08] bg-white px-4 py-3" data-testid={`${p.id}-strip`}>
           <span className="flex items-center gap-2 text-sm text-ink-2">
-            <GraduationCap size={16} /> {t("הקורס הזה קיים ב-Moodle? אפשר לקשר אותו ולייבא את הקבצים משם.", "Is this course in Moodle? Link it and import its files from there.")}
+            <GraduationCap size={16} /> {t(`הקורס הזה קיים ב-${p.name}? אפשר לקשר אותו ולייבא את הקבצים משם.`, `Is this course in ${p.name}? Link it and import its files from there.`)}
           </span>
           <Button size="sm" variant="secondary" onClick={() => setFlow("link")}>
-            {t("קישור לקורס ב-Moodle", "Link to a Moodle course")}
+            {t(`קישור לקורס ב-${p.name}`, `Link to a ${p.name} course`)}
           </Button>
         </div>
-        <MoodleFlow open={flow === "link"} linkCourseId={courseId} onClose={() => setFlow(null)} />
+        <MoodleFlow provider={provider} open={flow === "link"} linkCourseId={courseId} onClose={() => setFlow(null)} />
       </>
     );
 
@@ -162,19 +162,19 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
     setOutcome(null);
     setProblem(null);
     try {
-      const result = await engine.importFromMoodle(courseId, chosen.map((r) => r.id), kinds);
+      const result = await p.import(engine, courseId, chosen.map((r) => r.id), kinds);
       if (!result) return;
       setOutcome(result);
       setSelected(new Set());
-      if (result.stopped === "auth") void reload();
-      else if (result.stopped) setProblem(moodleProblem(result.stopped));
+      if (result.stopped === "auth") reload();
+      else if (result.stopped) setProblem(p.problem(result.stopped));
     } catch (e) {
-      setProblem(moodleProblem(errorKindOf(e)));
+      setProblem(p.problem(p.errorKindOf(e)));
     }
   };
 
   const stateBadge = (r: MoodleFileRow) => {
-    if (r.state === "imported" && r.changed) return <Badge color="blue">{t("עודכן ב-Moodle", "Updated in Moodle")}</Badge>;
+    if (r.state === "imported" && r.changed) return <Badge color="blue">{t(`עודכן ב-${p.name}`, `Updated in ${p.name}`)}</Badge>;
     if (r.state === "imported") return <Badge color="green">{t("יובא", "Imported")}</Badge>;
     if (r.state === "unsupported" && isRecording(r)) return <Badge>{t("אין תמלול ב-Panopto", "No transcript in Panopto")}</Badge>;
     if (r.state === "unsupported") return <Badge>{t("סוג קובץ לא נתמך", "Unsupported file type")}</Badge>;
@@ -185,11 +185,11 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
   };
 
   return (
-    <Card className="space-y-3 p-4" data-testid="moodle-strip">
+    <Card className="space-y-3 p-4" data-testid={`${p.id}-strip`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 text-sm">
           <span className="flex items-center gap-2 font-medium">
-            <GraduationCap size={16} /> Moodle · <span dir="auto" className="min-w-0 break-words">{link.remote_name}</span>
+            <GraduationCap size={16} /> {p.name} · <span dir="auto" className="min-w-0 break-words">{link.remote_name}</span>
           </span>
           <span className="text-xs text-muted">
             {link.last_sync ? t(`נבדק לאחרונה ${fmtDate(link.last_sync)} ${fmtTime(new Date(link.last_sync))}`, `Last checked ${fmtDate(link.last_sync)} ${fmtTime(new Date(link.last_sync))}`) : t("עוד לא נבדק", "Not checked yet")}
@@ -198,14 +198,14 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
         <div className="flex flex-wrap items-center gap-2">
           {connected && (
             <Button size="sm" variant="secondary" onClick={() => void check()} disabled={checking || importing}>
-              {checking ? <Spinner label={t("בודק…", "Checking…")} /> : (<><RefreshCw size={13} /> {t("בדיקה ב-Moodle עכשיו", "Check Moodle now")}</>)}
+              {checking ? <Spinner label={t("בודק…", "Checking…")} /> : (<><RefreshCw size={13} /> {t(`בדיקה ב-${p.name} עכשיו`, `Check ${p.name} now`)}</>)}
             </Button>
           )}
           <Button
             size="sm"
             variant="ghost"
             disabled={importing}
-            onClick={() => confirm(t("לבטל את הקישור ל-Moodle? הקבצים שכבר יובאו נשארים בקורס.", "Unlink from Moodle? Files you already imported stay in the course.")) && engine.store.unlinkMoodle(courseId)}
+            onClick={() => confirm(t(`לבטל את הקישור ל-${p.name}? הקבצים שכבר יובאו נשארים בקורס.`, `Unlink from ${p.name}? Files you already imported stay in the course.`)) && p.unlink(engine.store, courseId)}
           >
             {t("ביטול הקישור", "Unlink")}
           </Button>
@@ -214,7 +214,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
 
       {needsSignIn && (
         <Alert kind="warn">
-          {moodleProblem("auth")}{" "}
+          {p.problem("auth")}{" "}
           <button type="button" className="cursor-pointer font-semibold underline" onClick={() => setFlow("signin")}>
             {t("התחברות מחדש", "Sign in again")}
           </button>
@@ -234,17 +234,17 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
 
       {fresh.length > 0 && !open && (
         <button type="button" className="w-full cursor-pointer rounded-xl bg-sky-50 px-4 py-2.5 text-start text-sm font-medium text-sky-800 hover:bg-sky-100" onClick={() => (setOpen(true), setSelected(new Set(fresh.map((r) => r.id))))}>
-          {newLine(fresh)}
+          {newLine(fresh, p.name)}
         </button>
       )}
       {rows.length > 0 && fresh.length === 0 && !open && (
         <button type="button" className="cursor-pointer text-[13px] text-muted underline" onClick={() => (setOpen(true), setShowAll(true))}>
-          {t("הצגת כל הקבצים שב-Moodle", "Show all files in Moodle")}
+          {t(`הצגת כל הקבצים שב-${p.name}`, `Show all files in ${p.name}`)}
         </button>
       )}
 
       {open && (
-        <div className="space-y-3" data-testid="moodle-files">
+        <div className="space-y-3" data-testid={`${p.id}-files`}>
           {sections.length === 0 && <p className="text-sm text-muted">{t("אין קבצים חדשים לייבוא.", "There are no new files to import.")}</p>}
           {everything.can > 1 && (
             <div className="flex flex-wrap items-center gap-3 rounded-xl bg-black/[0.03] px-3 py-2">
@@ -296,7 +296,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                   const can = selectable(r);
                   const pct = progress?.get(r.id);
                   return (
-                    <li key={r.id} className={`flex flex-wrap items-center gap-3 px-3 py-2 ${can ? "" : "opacity-60"}`} data-testid="moodle-file">
+                    <li key={r.id} className={`flex flex-wrap items-center gap-3 px-3 py-2 ${can ? "" : "opacity-60"}`} data-testid={`${p.id}-file`}>
                       {/* The whole name is clickable, not just the small box. */}
                       <label className={`flex min-w-0 flex-1 items-center gap-3 ${can && !importing ? "cursor-pointer" : ""}`}>
                         <input type="checkbox" aria-label={isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename} checked={selected.has(r.id) && can} disabled={!can || importing} onChange={() => toggle(r.id)} />
@@ -306,14 +306,14 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                             <bdi>{isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename}</bdi>
                           </div>
                           <div className="break-words text-xs text-muted">
-                            <bdi>{isRecording(r) ? recordingLine(r) : `${r.activity} · ${mb(r.size)}`}</bdi>
-                            {r.state === "failed" && r.error ? <bdi>{` · ${moodleProblem(r.error)}`}</bdi> : ""}
+                            <bdi>{isRecording(r) ? recordingLine(r) : r.size ? `${r.activity} · ${mb(r.size)}` : r.activity}</bdi>
+                            {r.state === "failed" && r.error ? <bdi>{` · ${p.problem(r.error)}`}</bdi> : ""}
                           </div>
                           {pct !== undefined && <ProgressBar value={pct} className="mt-1" />}
                         </div>
                       </label>
                       {stateBadge(r)}
-                      {isRecording(r) && videoDownloadAvailable() && <VideoDownload courseId={courseId} row={r} />}
+                      {p.extras.recordings && isRecording(r) && videoDownloadAvailable() && <VideoDownload courseId={courseId} row={r} />}
                       {can && !isRecording(r) && (
                         <div className="w-36">
                           <Select
@@ -334,7 +334,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
               </ul>
             </div>
           ))}
-          {other && otherLine(other, panoptoActivities) && <p className="text-xs text-muted">{otherLine(other, panoptoActivities)}</p>}
+          {other && otherLine(other, panoptoActivities, p.name) && <p className="text-xs text-muted">{otherLine(other, panoptoActivities, p.name)}</p>}
           {chosen.length > 0 && !engine.demo && (
             <p className="text-xs text-muted">{t("ניתוח הקבצים משתמש במודל שחיברתם (מפתח או מנוי), כמו בהעלאה ידנית.", "Analyzing the files uses the model you connected (key or plan), as with a manual upload.")}</p>
           )}
@@ -352,7 +352,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
               </Button>
             )}
             {fresh.length > 0 && (
-              <Button variant="ghost" size="sm" disabled={importing} onClick={() => (dismissNew(engine.store, courseId), setSelected(new Set()))}>
+              <Button variant="ghost" size="sm" disabled={importing} onClick={() => (p.dismissNew(engine.store, courseId), setSelected(new Set()))}>
                 {t("אל תציגו את אלה שוב", "Don't show these again")}
               </Button>
             )}
@@ -367,11 +367,12 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
       )}
 
       <MoodleFlow
+        provider={provider}
         open={flow === "signin"}
         signInFirst
         onClose={() => {
           setFlow(null);
-          void reload();
+          reload();
         }}
       />
     </Card>

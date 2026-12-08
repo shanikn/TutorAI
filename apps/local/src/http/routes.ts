@@ -21,7 +21,7 @@ import {
 } from "@tutorai/local-api";
 import { MoodleError } from "@tutorai/moodle";
 import { z } from "zod";
-import type { MoodleService } from "../moodle/index.ts";
+import { panoptoVideoEnabled, type MoodleService } from "../moodle/index.ts";
 import { loadSettings, resetSettingsCache, saveSettings, writePrivate } from "../config.ts";
 import { paths } from "../paths.ts";
 import { rm } from "node:fs/promises";
@@ -164,7 +164,7 @@ export function buildRoutes(ctx: AppContext): Route[] {
           platform: process.platform,
           arch: process.arch,
           dataDir: s.dataDir,
-          features: { claudeCode: s.claudeCodeEnabled, chatgpt: true, moodle: await moodle.enabled() },
+          features: { claudeCode: s.claudeCodeEnabled, chatgpt: true, moodle: await moodle.enabled(), panoptoVideo: panoptoVideoEnabled() },
           testMode: moodle.testMode(),
         };
         json(res, 200, hello);

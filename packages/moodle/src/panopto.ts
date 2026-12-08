@@ -213,3 +213,61 @@ export function srtToMarkdown(srt: string, meta: TranscriptMeta): string {
   flush();
   return `${out.join("\n").trim()}\n`;
 }
+
+/* ---------------- Video for offline viewing (local branch only; docs/rfc-panopto-video.md) ---------------- */
+
+/** Key of a recording's video, sent to the download route. Separate from the transcript key. */
+export const VIDEO_PREFIX = "panopto-video:";
+export const videoKey = (deliveryId: string) => `${VIDEO_PREFIX}${deliveryId.toLowerCase()}`;
+export const isVideoKey = (key: string) => key.startsWith(VIDEO_PREFIX);
+/** The recording id in a video key, or null. */
+export function videoDeliveryIdOf(key: string): string | null {
+  if (!isVideoKey(key)) return null;
+  const id = key.slice(VIDEO_PREFIX.length);
+  return GUID.test(id) ? id : null;
+}
+/** A video is at most this big (a 3-hour lecture is well under 2 GB). */
+export const MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024;
+/** Where Panopto keeps its media files (seen 2026-12-08: `*.cloudfront.net/sessions/...mp4`). */
+export const VIDEO_HOST_SUFFIXES = [".cloudfront.net"];
+
+const MediaStream = z.object({ StreamUrl: z.string().max(4000).nullable().optional() });
+/** `Pages/Viewer/DeliveryInfo.aspx`: only the fields that say where the video file is. */
+export const DeliveryInfo = z.object({
+  DownloadUrl: z.string().max(4000).nullable().optional(),
+  Delivery: z
+    .object({
+      PodcastStreams: z.array(MediaStream).nullable().optional(),
+      Streams: z.array(MediaStream).nullable().optional(),
+    })
+    .optional(),
+});
+export type DeliveryInfo = z.infer<typeof DeliveryInfo>;
+
+const isMp4 = (u: string) => {
+  try {
+    return new URL(u).pathname.toLowerCase().endsWith(".mp4");
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The address of one complete MP4 of the recording: Panopto's own download address when it offers one,
+ * else the podcast file (one video with the screen and the speaker), else the first stream if it is an MP4.
+ */
+export function videoUrlOf(info: DeliveryInfo): { url: string; official: boolean } | null {
+  if (info.DownloadUrl) return { url: info.DownloadUrl, official: true };
+  const candidates = [...(info.Delivery?.PodcastStreams ?? []), ...(info.Delivery?.Streams ?? [])].map((s) => s.StreamUrl ?? "").filter(Boolean);
+  const url = candidates.find(isMp4);
+  return url ? { url, official: false } : null;
+}
+
+/** True when the first bytes look like an MP4 (`....ftyp`). */
+export const looksLikeMp4 = (head: Uint8Array) => head.length >= 8 && String.fromCharCode(...head.subarray(4, 8)) === "ftyp";
+
+/** `2026-03-16 · Lecture (HEB).mp4`: sorts by date in any file manager. */
+export function videoFileName(name: string, start: number): string {
+  const date = start ? new Date(start * 1000).toISOString().slice(0, 10) : "";
+  return `${[date, name.trim() || "Recording"].filter(Boolean).join(" · ")}.mp4`;
+}

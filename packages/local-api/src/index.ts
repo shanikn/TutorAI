@@ -54,7 +54,7 @@ export const Hello = z.object({
   platform: z.string(),
   arch: z.string(),
   dataDir: z.string(),
-  features: z.object({ claudeCode: z.boolean(), chatgpt: z.boolean(), moodle: z.boolean().default(false) }),
+  features: z.object({ claudeCode: z.boolean(), chatgpt: z.boolean(), moodle: z.boolean().default(false), panoptoVideo: z.boolean().default(false) }),
   /** Tests only: the server accepts a mock Moodle on 127.0.0.1 (docs/impl-moodle.md §3.4). */
   testMode: z.boolean().default(false),
 });

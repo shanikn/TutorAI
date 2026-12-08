@@ -17,8 +17,15 @@ import {
   hasWords,
   isRecordingKey,
   recordingFiles,
+  recordingKey,
   srtToMarkdown,
   MAX_FILE_BYTES,
+  MAX_VIDEO_BYTES,
+  isVideoKey,
+  looksLikeMp4,
+  videoDeliveryIdOf,
+  videoFileName,
+  videoUrlOf,
   MAX_PANOPTO_ACTIVITIES,
   type LaunchData,
   type Recording,
@@ -58,6 +65,11 @@ const FILE_ERROR_MAX_BYTES = 64 * 1024;
 
 /** Panopto transcripts: on unless TUTORAI_PANOPTO=off (docs/rfc-panopto.md D7). */
 export const panoptoEnabled = () => process.env.TUTORAI_PANOPTO !== "off";
+/**
+ * Lecture videos for offline viewing: off unless TUTORAI_PANOPTO_VIDEO=on (docs/rfc-panopto-video.md).
+ * A local experiment: the video stays in the student's data folder, for their own viewing.
+ */
+export const panoptoVideoEnabled = () => panoptoEnabled() && process.env.TUTORAI_PANOPTO_VIDEO === "on";
 const MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024;
 
 export const moodleTestMode = () => process.env.TUTORAI_TEST === "1" && process.env.TUTORAI_MOODLE_ALLOW_LOCAL === "1";
@@ -321,6 +333,80 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
     return { items, otherCourses, checkedAt: new Date(now()).toISOString() };
   }
 
+  /**
+   * One lecture's video into `courses/<id>/recordings/`, outside `sources/`: it is for watching, not
+   * analysis. Streamed to disk; one video at a time.
+   */
+  let videoQueue: Promise<unknown> = Promise.resolve();
+  function downloadVideo(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal, keep: (part: string | null, data: DataFolder | null) => void) {
+    const run = () => downloadVideoNow(req, emit, signal, keep);
+    const next = videoQueue.then(run, run);
+    videoQueue = next.catch(() => {});
+    return next;
+  }
+  async function downloadVideoNow(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal, keep: (part: string | null, data: DataFolder | null) => void) {
+    if (signal.aborted) return;
+    const { connection, access } = await connected(req.site);
+    const id = videoDeliveryIdOf(req.key);
+    if (!id) throw new MoodleError("not_listed", "key");
+    if (!recordingMaps.has(courseKey(req.site, req.remoteCourseId))) await loadRecordings(req.site, req.remoteCourseId);
+    const rec = recordingMaps.get(courseKey(req.site, req.remoteCourseId))?.get(recordingKey(id));
+    if (!rec) throw new MoodleError("not_listed", "key");
+
+    const data = await folder();
+    const dir = `courses/${req.courseId}/recordings`;
+    const name = videoFileName(rec.name, rec.start);
+    const path = `${dir}/${safeName(name)}`;
+    // Already on disk: nothing to fetch.
+    if (await data.exists(path)) return emit({ type: "done", path, hash: "0".repeat(64), size: 0, name });
+
+    const client = new MoodleClient({ site: req.site, token: connection.token, lang: "en", fetch: fetchFor(access) });
+    const launch = async () => {
+      const ltis = await withExpiry(connection, () => client.ltis(req.remoteCourseId));
+      const lti = ltis.find((l) => l.coursemodule === rec.cmid);
+      if (!lti) throw new MoodleError("not_listed", "activity");
+      return withExpiry(connection, () => client.launchData(lti.id));
+    };
+    let panoptoFolder = await openFolder(req.site, rec.cmid, launch);
+    let info;
+    try {
+      info = await panopto.deliveryInfo(panoptoFolder, id, signal);
+    } catch (e) {
+      if (!(e instanceof PanoptoSessionEnded)) throw e;
+      panoptoFolder = await openFolder(req.site, rec.cmid, launch, true);
+      try {
+        info = await panopto.deliveryInfo(panoptoFolder, id, signal);
+      } catch (again) {
+        throw again instanceof PanoptoSessionEnded ? new MoodleError("panopto_unavailable", "session") : again;
+      }
+    }
+    const source = videoUrlOf(info);
+    if (!source) throw new MoodleError("unsupported", "no-video");
+    const res = await panopto.openVideo(panoptoFolder, source.url, signal);
+    const total = Number(res.headers.get("content-length")) || null;
+    if (total && total > MAX_VIDEO_BYTES) {
+      await res.body?.cancel().catch(() => {});
+      throw new MoodleError("too_large");
+    }
+    await data.sweepParts(dir, STALE_PART_MS, now()).catch(() => {});
+    let last = 0;
+    const got = await data.importStream(dir, res.body as unknown as AsyncIterable<Uint8Array>, {
+      maxBytes: MAX_VIDEO_BYTES,
+      onProgress: (received) => {
+        if (received - last >= 2 * 1024 * 1024) {
+          last = received;
+          emit({ type: "progress", received, total });
+        }
+      },
+    });
+    keep(got.part, data);
+    if (!looksLikeMp4(got.head)) throw new MoodleError("wrong_type", "video");
+    await data.commitPart(got.part, path);
+    keep(null, null);
+    log("info", `panopto video saved: ${Math.round(got.size / 1048576)} MB`);
+    emit({ type: "done", path, hash: got.hash, size: got.size, name });
+  }
+
   /** One transcript as a Markdown file in the data folder (docs/rfc-panopto.md §7). */
   async function downloadTranscript(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal, keep: (part: string | null, data: DataFolder | null) => void) {
     const { connection, access } = await connected(req.site);
@@ -517,6 +603,13 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       let part: string | null = null;
       let data: DataFolder | null = null;
       try {
+        if (isVideoKey(req.key)) {
+          if (!panoptoVideoEnabled()) throw new MoodleError("not_listed", "video-off");
+          return await downloadVideo(req, emit, ctrl.signal, (p, d) => {
+            part = p;
+            data = d;
+          });
+        }
         if (isRecordingKey(req.key)) {
           if (!panoptoEnabled()) throw new MoodleError("not_listed", "panopto-off");
           return await downloadTranscript(req, emit, ctrl.signal, (p, d) => {

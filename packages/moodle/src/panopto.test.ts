@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { planSync, type KnownFile } from "./plan.ts";
 import {
+  DeliveryInfo,
+  looksLikeMp4,
+  videoDeliveryIdOf,
+  videoFileName,
+  videoKey,
+  videoUrlOf,
   SessionsAnswer,
   deliveryIdOf,
   folderIdFrom,
@@ -115,5 +121,26 @@ describe("panopto", () => {
     expect(md).toContain("## 2:00\n\nגרף הוא זוג של קבוצות.");
     expect(md).toContain("## 1:00:00\n\nסוף.");
     expect(srtToMarkdown(SRT, { title: "L", start: 0, viewerUrl: null, lang: "en" })).toContain("Automatic transcript");
+  });
+});
+
+describe("video for offline viewing", () => {
+  const id = "0b7dca82-ae44-4b86-998c-b43a014fca23";
+  it("keys", () => {
+    expect(videoDeliveryIdOf(videoKey(id.toUpperCase()))).toBe(id);
+    expect(videoDeliveryIdOf("panopto:" + id)).toBeNull();
+    expect(videoDeliveryIdOf("panopto-video:../x")).toBeNull();
+    expect(isRecordingKey(videoKey(id))).toBe(false);
+  });
+  it("picks the official address, then the podcast MP4", () => {
+    expect(videoUrlOf({ DownloadUrl: "https://a.panopto.eu/d.mp4" })).toEqual({ url: "https://a.panopto.eu/d.mp4", official: true });
+    expect(videoUrlOf({ DownloadUrl: null, Delivery: { PodcastStreams: [{ StreamUrl: "https://x.cloudfront.net/s/1.mp4?sig=1" }], Streams: [{ StreamUrl: "https://x.cloudfront.net/s/2.mp4" }] } })).toEqual({ url: "https://x.cloudfront.net/s/1.mp4?sig=1", official: false });
+    expect(videoUrlOf({ Delivery: { PodcastStreams: [], Streams: [{ StreamUrl: "https://x.cloudfront.net/s/master.m3u8" }] } })).toBeNull();
+    expect(DeliveryInfo.parse({ DownloadUrl: null, Delivery: { PodcastStreams: null, Extra: 1 }, Other: 2 })).toBeTruthy();
+  });
+  it("checks the file and names it by date", () => {
+    expect(looksLikeMp4(new Uint8Array([0, 0, 0, 20, 102, 116, 121, 112, 105]))).toBe(true);
+    expect(looksLikeMp4(new TextEncoder().encode("<!DOCTYPE html>"))).toBe(false);
+    expect(videoFileName("Lecture (HEB)", Date.UTC(2026, 2, 16, 13, 30) / 1000)).toBe("2026-03-16 · Lecture (HEB).mp4");
   });
 });

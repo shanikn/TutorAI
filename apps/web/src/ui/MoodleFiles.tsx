@@ -10,6 +10,7 @@ import { moodleAvailable } from "../platform/moodle.ts";
 import { Alert, Badge, Button, Card, ProgressBar, Spinner } from "./components.tsx";
 import { MoodleFlow, liveConnection, moodleProblem, useMoodleStatus } from "./Moodle.tsx";
 import { Select } from "./Select.tsx";
+import { VideoDownload, videoDownloadAvailable } from "./MoodleVideo.tsx";
 
 /**
  * The Moodle strip on a course's Materials tab (docs/rfc-moodle.md §10): link the course, see what
@@ -309,6 +310,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                         </div>
                       </label>
                       {stateBadge(r)}
+                      {isRecording(r) && videoDownloadAvailable() && <VideoDownload courseId={courseId} row={r} />}
                       {can && !isRecording(r) && (
                         <div className="w-36">
                           <Select

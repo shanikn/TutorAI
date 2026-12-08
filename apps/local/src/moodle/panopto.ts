@@ -1,4 +1,4 @@
-import { MAX_RECORDINGS, MoodleError, SessionsAnswer, folderIdFrom, recordingKey, panoptoHostAllowed, recordingsOf, sessionsQuery, type LaunchData, type Recording } from "@tutorai/moodle";
+import { DeliveryInfo, MAX_RECORDINGS, MoodleError, SessionsAnswer, VIDEO_HOST_SUFFIXES, folderIdFrom, recordingKey, panoptoHostAllowed, recordingsOf, sessionsQuery, type LaunchData, type Recording } from "@tutorai/moodle";
 import { moodleTransport } from "../net.ts";
 
 /**
@@ -27,6 +27,23 @@ export function allowedPanoptoUrl(url: string, extraHosts: string[] = [], testMo
   const loopback = testMode && u.protocol === "http:" && u.hostname === "127.0.0.1";
   if (!loopback && (u.protocol !== "https:" || u.port || !panoptoHostAllowed(u.hostname, extraHosts))) return false;
   return u.pathname.startsWith("/Panopto/") && !u.pathname.includes("/../") && !u.pathname.includes("\\");
+}
+
+/**
+ * True when a video file may be fetched from this address: Panopto itself, or the media host it keeps
+ * the files on (HTTPS only, no port, no credentials). Cookies are sent only to Panopto itself.
+ */
+export function allowedVideoUrl(url: string, extraHosts: string[] = [], testMode = false): boolean {
+  if (allowedPanoptoUrl(url, extraHosts, testMode)) return true;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.username || u.password || u.port || u.protocol !== "https:") return false;
+  const h = u.hostname.toLowerCase();
+  return VIDEO_HOST_SUFFIXES.some((s) => h.endsWith(s) && h.length > s.length && /^[a-z0-9.-]+$/.test(h));
 }
 
 /** An open folder: where it is and the cookies that open it. Never written anywhere. */
@@ -243,6 +260,74 @@ export class Panopto {
       if (/^\s*<(!doctype|html)/i.test(text)) throw new PanoptoSessionEnded();
       return text;
     });
+  }
+
+  /** Where a recording's files are (docs/rfc-panopto-video.md §3.1). */
+  deliveryInfo(folder: PanoptoFolder, deliveryId: string, signal?: AbortSignal): Promise<DeliveryInfo> {
+    return this.queued(folder.origin, async () => {
+      const body = new URLSearchParams({ deliveryId, isEmbed: "true", responseType: "json" }).toString();
+      const res = await this.send(`${folder.origin}/Panopto/Pages/Viewer/DeliveryInfo.aspx`, { method: "POST", body, contentType: "application/x-www-form-urlencoded", cookies: folder.cookies }, signal);
+      if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400)) {
+        await res.body?.cancel().catch(() => {});
+        throw new PanoptoSessionEnded();
+      }
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        throw new MoodleError("panopto_unavailable", `info${res.status}`);
+      }
+      const text = await this.read(res, signal);
+      folder.usedAt = this.now();
+      if (/^\s*<(!doctype|html)/i.test(text)) throw new PanoptoSessionEnded();
+      try {
+        return DeliveryInfo.parse(JSON.parse(text));
+      } catch {
+        throw new MoodleError("panopto_unavailable", "info-shape");
+      }
+    });
+  }
+
+  /**
+   * Opens a recording's video file and returns the answer with its body unread, to be streamed to disk.
+   * Redirects are followed by hand and checked like the first address. No overall timeout: a lecture is
+   * hundreds of MB; only the wait for the first answer is limited, and the caller can cancel.
+   */
+  async openVideo(folder: PanoptoFolder, url: string, signal?: AbortSignal): Promise<Response> {
+    let current = url;
+    for (let hop = 0; hop <= 4; hop++) {
+      if (!allowedVideoUrl(current, this.o.extraHosts, this.o.testMode)) throw new MoodleError("panopto_unavailable", "video-host");
+      const toPanopto = new URL(current).origin === folder.origin;
+      const headers: Record<string, string> = { "user-agent": this.o.userAgent };
+      if (toPanopto && folder.cookies.size) headers.cookie = [...folder.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+      const first = new AbortController();
+      const timer = setTimeout(() => first.abort(), TIMEOUT_MS);
+      const merged = signal ? AbortSignal.any([signal, first.signal]) : first.signal;
+      let res: Response;
+      try {
+        res = await (this.o.fetch ?? moodleTransport())(current, { method: "GET", headers, redirect: "manual", signal: merged });
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        throw new MoodleError("network", first.signal.aborted ? "timeout" : "offline");
+      } finally {
+        clearTimeout(timer);
+      }
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        await res.body?.cancel().catch(() => {});
+        if (!location) throw new MoodleError("panopto_unavailable", "video-redirect");
+        current = new URL(location, current).toString();
+        continue;
+      }
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        await res.body?.cancel().catch(() => {});
+        throw new MoodleError("forbidden", `video${res.status}`);
+      }
+      if (!res.ok || !res.body) {
+        await res.body?.cancel().catch(() => {});
+        throw new MoodleError("panopto_unavailable", `video${res.status}`);
+      }
+      return res;
+    }
+    throw new MoodleError("panopto_unavailable", "video-redirects");
   }
 
   /** Forgets the open folders of a site (disconnect), or all of them. */

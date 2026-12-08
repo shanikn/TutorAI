@@ -50,6 +50,8 @@ import { ServerLLM } from "./platform/server-llm.ts";
 import { moodleApi } from "./platform/moodle.ts";
 import { importFiles, type ImportOutcome, type SyncDeps } from "./moodle/sync.ts";
 import { refreshDeadlines } from "./moodle/deadlines.ts";
+import { piazzaApi } from "./platform/piazza.ts";
+import { importPiazzaFiles, type PiazzaImportOutcome, type PiazzaSyncDeps } from "./piazza/sync.ts";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -297,6 +299,41 @@ export class Engine {
       });
     } finally {
       this.moodleImports.delete(courseId);
+      this.bump();
+    }
+  }
+
+  /** What the Piazza sync needs from the app (docs/rfc-piazza.md §4): as for Moodle. */
+  get piazzaSync(): PiazzaSyncDeps {
+    return {
+      store: this.store,
+      contents: (network, fresh) => piazzaApi.contents(network, fresh),
+      download: (req) => piazzaApi.download(req),
+      enqueue: (id) => this.enqueue(id),
+      flush: async () => {
+        await this.persistence.flush();
+        return this.persistence.lastError;
+      },
+      removeFile: (path) => this.root.files.remove(path),
+    };
+  }
+
+  /** Courses with a Piazza import running, and how far each file has got (0 to 1). Survives a tab switch. */
+  piazzaImports = new Map<number, Map<number, number>>();
+
+  /** Imports the chosen Piazza files into a course. One import per course at a time. */
+  async importFromPiazza(courseId: number, rowIds: number[], kinds: Map<number, Source["kind"]>): Promise<PiazzaImportOutcome | null> {
+    if (this.piazzaImports.has(courseId)) return null;
+    const progress = new Map<number, number>();
+    this.piazzaImports.set(courseId, progress);
+    this.bump();
+    try {
+      return await importPiazzaFiles(this.piazzaSync, courseId, rowIds, kinds, (rowId, received, total) => {
+        progress.set(rowId, total ? received / total : 0);
+        this.bump();
+      });
+    } finally {
+      this.piazzaImports.delete(courseId);
       this.bump();
     }
   }

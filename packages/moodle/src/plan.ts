@@ -60,7 +60,11 @@ export interface SyncPlan {
   updates: FileUpdate[];
 }
 
-export function planSync(remote: RemoteFile[], known: KnownFile[]): SyncPlan {
+/**
+ * `freshOf` is the first-sight rule; Moodle uses `fresh`. Piazza passes its own, because its files
+ * may have no extension until they are downloaded (docs/rfc-piazza.md D12).
+ */
+export function planSync(remote: RemoteFile[], known: KnownFile[], freshOf: (file: RemoteFile) => FileState = fresh): SyncPlan {
   const plan: SyncPlan = { inserts: [], updates: [] };
   const byKey = new Map(known.map((k) => [k.remote_key, k]));
   const listed = new Set<string>();
@@ -69,7 +73,7 @@ export function planSync(remote: RemoteFile[], known: KnownFile[]): SyncPlan {
     listed.add(f.key);
     const row = byKey.get(f.key);
     if (!row) {
-      plan.inserts.push({ remote_key: f.key, cmid: f.cmid, modname: f.modname, section: f.section, activity: f.activity, filename: f.filename, size: f.size, remote_modified: f.modified, state: fresh(f) });
+      plan.inserts.push({ remote_key: f.key, cmid: f.cmid, modname: f.modname, section: f.section, activity: f.activity, filename: f.filename, size: f.size, remote_modified: f.modified, state: freshOf(f) });
       continue;
     }
     const isChanged = row.size !== f.size || row.remote_modified !== f.modified;
@@ -81,10 +85,10 @@ export function planSync(remote: RemoteFile[], known: KnownFile[]): SyncPlan {
       u.size = f.size;
       u.remote_modified = f.modified;
       if (row.state === "imported" && !orphaned) u.changed = true;
-      else u.state = fresh(f);
+      else u.state = freshOf(f);
     } else if (orphaned) u.state = "skipped";
     // Not changed, but now importable or no longer (a recording whose captions appeared or went).
-    else if ((row.state === "new" || row.state === "unsupported") && fresh(f) !== row.state) u.state = fresh(f);
+    else if ((row.state === "new" || row.state === "unsupported") && freshOf(f) !== row.state) u.state = freshOf(f);
     if (Object.keys(u).length > 1) plan.updates.push(u);
   }
 

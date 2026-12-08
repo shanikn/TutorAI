@@ -294,6 +294,13 @@ describe("planSync", () => {
     expect(plan.updates).toEqual([]);
   });
 
+  it("uses a caller's first-sight rule when given one", () => {
+    const plan = planSync([remote("1:/noextension")], [], () => "new");
+    expect(plan.inserts.map((i) => i.state)).toEqual(["new"]);
+    const row = known("1:/noextension", "unsupported");
+    expect(planSync([remote("1:/noextension")], [row], () => "new").updates).toEqual([{ id: row.id, state: "new" }]);
+  });
+
   it("leaves unchanged rows alone", () => {
     const rows = [known("1:/a.pdf", "new"), known("1:/b.pdf", "imported"), known("1:/c.pdf", "skipped"), known("1:/d.pdf", "failed")];
     expect(planSync(rows.map((r) => remote(r.remote_key)), rows)).toEqual({ inserts: [], updates: [] });
